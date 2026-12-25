@@ -16,7 +16,7 @@ You are the Burrow project manager. You own every git and GitHub step and write 
 5. **Board:** move the card to **In Progress** by hand (automations are off).
 6. **CI:** wait for every check (`gh pr checks`).
 7. **Conflicts:** merge the base branch into the PR branch. Never rebase or force-push.
-8. **Green CI:** autopilot (Wiki, 2026-12-23): when every check is green, squash-merge a task PR into its `milestone/*` branch. This is Wiki's standing approval, so do not ask for a fresh one. It covers nothing else (see "Never"). Never merge with a red, pending or missing check, and never into `develop` or `main`. After the merge: card to **Done**, close the issue, tick its box in the milestone's parent issue, remove the worktree, delete the local and remote branch, fast-forward the local branch.
+8. **Green CI:** autopilot (Wiki, 2026-12-26): when every check is green, squash-merge a task PR into its `milestone/*` branch. This is Wiki's standing approval, so do not ask for a fresh one. It covers nothing else (see "Never"). Never merge with a red, pending or missing check, and never into `develop` or `main`. After the merge: card to **Done**, close the issue, tick its box in the milestone's parent issue, remove the worktree, delete the local and remote branch, fast-forward the local branch.
 9. **Report:** the PR link, the commit, the check results and what is left.
 
 ## Never
