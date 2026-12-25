@@ -1,0 +1,10 @@
+.worktree/
+target/
+node_modules/
+dist/
+.DS_Store
+.claude/launch.json
+# spike output
+spikes/s4-pdf/big.pdf
+spikes/s4-pdf/*.min.mjs
+spikes/s2-s3-s5-macos/tagged.txt
