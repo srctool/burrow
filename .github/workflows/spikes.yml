@@ -1,0 +1,45 @@
+# M0 only: runs the portable spikes. Removed with spikes/ when M0 closes.
+name: spikes
+
+on:
+  push:
+    branches: ["milestone/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spikes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: S7 Bale's crates (ZIP, 7z, RAR)
+        working-directory: spikes/s7-bale
+        run: |
+          cargo fetch
+          R=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -type d -path '*unrar-0.5.8/data' | head -1)
+          cargo run --release -- "$R/version.rar" "$R/solid.rar" "$R/unicode.rar" "$R/crypted.rar"
+      - name: S2 and S3, copy with pause and Trash undo
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
+        working-directory: spikes/s2-s3-portable
+        run: cargo run --release
+      - name: S6 name index over 200,000 generated files
+        if: ${{ !cancelled() }}
+        working-directory: spikes/s6-index
+        run: |
+          python -c "
+          import os
+          for d in range(2000):
+              os.makedirs(f'../tree/d{d:04}', exist_ok=True)
+              for f in range(100): open(f'../tree/d{d:04}/file{f:03}.md', 'w').close()
+          "
+          cargo run --release -- ../tree

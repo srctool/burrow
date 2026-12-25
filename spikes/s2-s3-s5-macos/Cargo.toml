@@ -1,0 +1,16 @@
+# THROWAWAY spikes S2, S3, S5 (macOS part). Not product code.
+[package]
+name = "s235"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+xattr = "1"
+plist = "1"
+filetime = "0.2"
+tempfile = "3"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+
+[workspace]

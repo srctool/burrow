@@ -1,0 +1,12 @@
+# THROWAWAY spike S6. Not product code.
+[package]
+name = "s6"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ignore = "0.4"
+memchr = "2"
+
+[workspace]

@@ -1,0 +1,14 @@
+# THROWAWAY spike S7. Not product code.
+[package]
+name = "s7-bale"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
+tempfile = "3"
+# Unused in code: fetched for the sample .rar files it ships.
+unrar = "0.5.8"
+
+[workspace]
