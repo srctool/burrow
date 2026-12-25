@@ -54,6 +54,14 @@ jobs:
       CROFT_TAG: v0.8.1 # moves with `api` in sprout.toml
     steps:
       - uses: actions/checkout@v4
+      # The manifest names the built view, so build it first.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install --locked --git https://github.com/srctool/croft --tag "$CROFT_TAG" sprout-cli
       - run: sprout validate .
