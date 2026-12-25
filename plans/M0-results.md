@@ -15,13 +15,13 @@
 
 ## Windows and Linux
 
-From CI run 51814984927 (`.github/workflows/spikes.yml`), 2026-12-25.
+From CI runs 51810171219 and 51814984927 (`.github/workflows/spikes.yml`), 2026-12-25.
 
 | Spike | Linux | Windows |
 |---|---|---|
 | S2 copy | pause works; `fs::copy` **drops xattrs**, a chunked copy keeps them when copied by hand; both **fill in sparse files** | pause works; `fs::copy` keeps the alternate data stream, the chunked copy **drops it** |
 | S3 undo Trash | file and folder trashed and restored | the same |
-| S6 name index | 202,001 generated names: walk 109 ms, queries under 23 ms | walk 208 ms, queries under 23 ms |
+| S6 name index | 202,001 generated names, two runs: walk 87–109 ms, queries under 25 ms | walk 208–250 ms, queries under 25 ms |
 | S7 Bale's engine | ZIP, 7z, RAR extract one entry; locked RAR refused | the same |
 
 Not checked: a copy between two volumes, sparse files and ACLs on NTFS, a large real folder tree (the CI tree is small and warm in cache), split sets.
