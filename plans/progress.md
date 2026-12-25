@@ -1,0 +1,7 @@
+# Progress
+
+- 2026-12-25 M0 approved. macOS spike runs done (`M0-results.md`). Repository and board approved by Wiki.
+
+## Rulings
+
+- Ruling: spikes are one task and one pull request — there was no remote when they were written — cost if wrong: one PR covers eight spikes.
