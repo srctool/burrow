@@ -23,6 +23,8 @@ The design is written **before** code, in the author's notes (the Obsidian vault
 4. Conventional Commits, `git commit -s`, one per task unless asked otherwise.
 5. Pull requests go to the milestone branch. When CI is green a task PR is squash-merged into its milestone branch (autopilot, as in Bale; Wiki approved it for Burrow on 2026-12-26).
 6. `milestone/m<n>` is where work happens, `develop` (default) is where it is tested, `main` changes only on a release. **Anything into `develop` or `main`, any release or tag, needs Wiki's own yes.** `develop` is never deleted.
+
+**Autopilot until the first GitHub release (Wiki, 2026-12-26):** task PRs into milestone branches, milestones into `develop`, `develop` into `main`, the tag and publishing that release are approved. No force-push, rebase, deleting `develop`, or changes to repository settings or secrets. It ends when the first release is out.
 7. Developers do **no git**: it is the Project Manager's (`.claude/agents/project-manager.md`).
 8. Anything to check by hand is published as a GitHub pre-release first.
 

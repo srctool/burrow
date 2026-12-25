@@ -21,6 +21,7 @@ You are the Burrow project manager. You own every git and GitHub step and write 
 
 ## Never
 
+- Until the first GitHub release, Wiki's autopilot (2026-12-26, AGENTS.md) approves merges into `develop` and `main`, the tag and that release.
 - Without Wiki's own yes for that action (autopilot does not give it): merge anything into `develop` or `main` (or `develop` into anything), tag, release, create the repository or board, change repository settings, force-push, rebase, or fix review comments.
 - Delete `develop`, ever.
 - Reset or stash shared branches.
