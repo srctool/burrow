@@ -21,6 +21,12 @@ fn chunked(from: &Path, to: &Path, pause: &AtomicBool, done: &AtomicU64) -> std:
         done.fetch_add(n as u64, Ordering::Relaxed);
     }
     let m = a.metadata()?;
+    #[cfg(unix)]
+    for name in xattr::list(from)? {
+        if let Some(value) = xattr::get(from, &name)? {
+            xattr::set(to, &name, &value)?;
+        }
+    }
     b.set_permissions(m.permissions())?;
     b.set_times(fs::FileTimes::new().set_modified(m.modified()?))?;
     Ok(())

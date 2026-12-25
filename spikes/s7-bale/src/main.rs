@@ -43,7 +43,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     for arg in std::env::args().skip(1) {
-        if let Err(e) = one(Path::new(&arg), None) { println!("{arg}: {e}"); }
+        // crypted.rar is opened without its password, so it must be refused.
+        let locked = arg.ends_with("crypted.rar");
+        match one(Path::new(&arg), None) {
+            Ok(()) if !locked => {}
+            Err(e) if locked => println!("{arg}: {e} (expected)"),
+            Ok(()) => return Err(format!("{arg}: opened without a password").into()),
+            Err(e) => return Err(format!("{arg}: {e}").into()),
+        }
     }
     Ok(())
 }

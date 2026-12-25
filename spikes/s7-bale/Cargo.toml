@@ -8,5 +8,7 @@ publish = false
 [dependencies]
 bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
 tempfile = "3"
+# Unused in code: fetched for the sample .rar files it ships.
+unrar = "0.5.8"
 
 [workspace]
