@@ -97,7 +97,7 @@ export class BurrowPreview extends LitElement {
         if (item.size > PDF_LIMIT) return set({ as: "info", why: "Too big to preview." });
         return await this.#pdfPages(item, asked, set);
       }
-      set({ as: "info" });
+      set(item.inside ? { as: "info", why: "Extract it to see it." } : { as: "info" });
     } catch (error) {
       set({ as: "info", why: message(error) });
     }

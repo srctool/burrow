@@ -26,6 +26,7 @@ interface Job {
   total: number;
   current: string;
   conflict: Conflict | null;
+  pausable: boolean;
 }
 
 interface Report {
@@ -41,9 +42,11 @@ export interface Entry {
   run: () => unknown;
 }
 
-interface Ask {
+export interface Ask {
   title: string;
   value: string;
+  /** A password: hidden as it is typed. */
+  secret?: boolean;
   run: (value: string) => Promise<unknown>;
 }
 
@@ -116,7 +119,7 @@ export class BurrowFiles extends BurrowApp {
   };
 
   declare private menuAt: { x: number; y: number; entries: Entry[] } | undefined;
-  declare private asking: Ask | undefined;
+  declare protected asking: Ask | undefined;
   declare private report: Report;
   declare protected clip: { uris: string[]; cut: boolean } | undefined;
 
@@ -170,12 +173,17 @@ export class BurrowFiles extends BurrowApp {
     try {
       return await this.host.call<T>(method, params);
     } catch (error) {
-      this.say(message(error));
+      if (!this.refused(error, method, params)) this.say(message(error));
       return undefined;
     } finally {
       this.refresh();
       void this.poll();
     }
+  }
+
+  /** Lets a later feature answer a refusal itself. */
+  protected refused(_error: unknown, _method: string, _params: unknown): boolean {
+    return false;
   }
 
   protected targets(): Item[] {
@@ -184,7 +192,7 @@ export class BurrowFiles extends BurrowApp {
     return chosen.length ? chosen : focus ? [focus] : [];
   }
 
-  private copy(cut: boolean): void {
+  protected copy(cut: boolean): void {
     const uris = this.targets().map((i) => i.uri);
     if (uris.length) this.clip = { uris, cut };
   }
@@ -278,12 +286,17 @@ export class BurrowFiles extends BurrowApp {
 
   protected override background(event: MouseEvent): void {
     event.preventDefault();
-    this.showMenu(event.clientX, event.clientY, [
+    this.showMenu(event.clientX, event.clientY, this.folderEntries());
+  }
+
+  /** The menu's entries for the folder itself. */
+  protected folderEntries(): Entry[] {
+    return [
       { label: "New folder", keys: "⇧⌘N", run: () => this.newFolder() },
       { label: "Paste", keys: "⌘V", off: !this.clip, run: () => this.paste() },
       { label: "Undo", keys: "⌘Z", off: !this.report.canUndo, run: () => this.act("burrow.undo") },
       { label: "Redo", keys: "⇧⌘Z", off: !this.report.canRedo, run: () => this.act("burrow.redo") },
-    ]);
+    ];
   }
 
   protected override onKey(event: KeyboardEvent): boolean {
@@ -370,7 +383,13 @@ export class BurrowFiles extends BurrowApp {
         }}
       >
         <strong>${ask.title}</strong>
-        <input name="value" aria-label="Name" .value=${ask.value} autocomplete="off" />
+        <input
+          name="value"
+          type=${ask.secret ? "password" : "text"}
+          aria-label=${ask.secret ? "Password" : "Name"}
+          .value=${ask.value}
+          autocomplete="off"
+        />
         <div class="buttons">
           <button type="button" @click=${close}>Cancel</button>
           <button type="submit">OK</button>
@@ -411,12 +430,16 @@ export class BurrowFiles extends BurrowApp {
         (job) => html`<div class="job">
           <span title=${job.current}>${job.title}</span>
           <progress max=${job.total || 1} value=${job.bytes}></progress>
-          <button
-            @click=${() =>
-              this.act("burrow.job.pause", { id: job.id, paused: job.state !== "paused" })}
-          >
-            ${job.state === "paused" ? "Resume" : "Pause"}
-          </button>
+          ${
+            job.pausable
+              ? html`<button
+                  @click=${() =>
+                    this.act("burrow.job.pause", { id: job.id, paused: job.state !== "paused" })}
+                >
+                  ${job.state === "paused" ? "Resume" : "Pause"}
+                </button>`
+              : nothing
+          }
           <button @click=${() => this.act("burrow.job.cancel", { id: job.id })}>Cancel</button>
         </div>`,
       )}

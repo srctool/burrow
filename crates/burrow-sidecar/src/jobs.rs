@@ -87,6 +87,7 @@ impl Jobs {
                     "id": id, "title": job.title, "state": state, "error": error,
                     "bytes": progress.bytes, "total": progress.total,
                     "current": progress.current, "conflict": conflict,
+                    "pausable": job.control.pausable(),
                 })
             })
             .collect();

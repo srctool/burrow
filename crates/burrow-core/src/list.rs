@@ -31,6 +31,9 @@ pub struct Item {
     pub modified: u64,
     pub hidden: bool,
     pub link: bool,
+    /// Inside an archive: there to see and extract, not to change.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inside: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
 }
@@ -73,6 +76,8 @@ pub fn item(roots: &Roots, path: &Path) -> Option<Item> {
     };
     let kind = if meta.is_dir() {
         EntryKind::Folder
+    } else if crate::archive::is_archive_name(name) {
+        EntryKind::Archive
     } else {
         EntryKind::File
     };
@@ -84,6 +89,7 @@ pub fn item(roots: &Roots, path: &Path) -> Option<Item> {
         modified: millis(&meta),
         hidden: name.starts_with('.') || flagged_hidden(&own),
         link,
+        inside: false,
         tags: Vec::new(),
     })
 }

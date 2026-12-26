@@ -5,12 +5,12 @@
 import { css, html, LitElement, type PropertyValues } from "lit";
 
 import type { Host } from "./host.js";
-import { type Item, previewKind } from "./model.js";
+import { type Item, kindByName, previewKind } from "./model.js";
 
 export function icon(item: Item): string {
   if (item.kind === "folder") return "📁";
   if (item.kind === "archive") return "🗜️";
-  const kind = previewKind(item);
+  const kind = kindByName(item);
   return { image: "🖼️", video: "🎞️", audio: "🎵", pdf: "📕", markdown: "📝", text: "📄", none: "📄" }[
     kind
   ];

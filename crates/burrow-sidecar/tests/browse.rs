@@ -162,3 +162,80 @@ fn fr12_fr15_names_are_searched_and_tags_follow_a_rename_and_its_undo() {
     service.handle("burrow.undo", json!({})).unwrap();
     assert_eq!(tagged(&service), "croft://local/p1/sub/photo.jpg");
 }
+
+/// A ZIP holding `docs/a.txt` and `docs/b.txt`, stored without compression.
+fn zip(path: &std::path::Path) {
+    let file = std::fs::File::create(path).unwrap();
+    let mut writer =
+        bale_core::formats::create(path, bale_core::formats::Format::Zip, &Default::default())
+            .unwrap();
+    drop(file);
+    for (name, text) in [("docs/a.txt", "alpha"), ("docs/b.txt", "beta")] {
+        let entry = bale_core::formats::Entry::file(name, text.len() as u64);
+        writer.add(&entry, &mut text.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+}
+
+#[test]
+fn fr17_ac6_an_archive_opens_like_a_folder_and_one_file_comes_out_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    zip(&dir.path().join("pack.zip"));
+    std::fs::create_dir(dir.path().join("out")).unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let list = |uri: &str| {
+        service
+            .handle("burrow.list", json!({ "uri": uri }))
+            .unwrap()["items"]
+            .clone()
+    };
+
+    // A folder is listed in the file system's order.
+    let here = list("croft://local/p1/");
+    let mut entries = here.as_array().unwrap().iter();
+    let packed = entries.find(|i| i["name"] == "pack.zip").unwrap();
+    assert_eq!(packed["kind"], "archive");
+    let top = list("croft://local/p1/pack.zip");
+    assert_eq!(top[0]["uri"], "croft://local/p1/pack.zip/docs");
+    assert_eq!(list("croft://local/p1/pack.zip/docs")[1]["name"], "b.txt");
+
+    let refused = service.handle(
+        "burrow.trash",
+        json!({ "uris": ["croft://local/p1/pack.zip/docs/a.txt"] }),
+    );
+    assert_eq!(refused.unwrap_err().code, "burrow-archive-change-readOnly");
+
+    let job = service
+        .handle(
+            "burrow.copy",
+            json!({ "sources": ["croft://local/p1/pack.zip/docs/a.txt"], "into": "croft://local/p1/out" }),
+        )
+        .unwrap()["job"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(finished(&service, job), "done");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("out/a.txt")).unwrap(),
+        "alpha"
+    );
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("out")).unwrap().count(),
+        1
+    );
+
+    let job = service
+        .handle(
+            "burrow.extract",
+            json!({ "uri": "croft://local/p1/pack.zip" }),
+        )
+        .unwrap()["job"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(finished(&service, job), "done");
+    assert!(dir.path().join("pack/docs/b.txt").exists());
+}
