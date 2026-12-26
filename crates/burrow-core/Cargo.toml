@@ -14,6 +14,21 @@ workspace = true
 [dependencies]
 # Results go to the view as JSON (MIT OR Apache-2.0).
 serde = { version = "1.0", features = ["derive"] }
+# Copy-on-write clones where the file system has them (MIT OR Apache-2.0).
+reflink-copy = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+# Extended attributes travel with a copy (MIT OR Apache-2.0).
+xattr = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Finder's own Trash call, which says where the entry went (MIT).
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSError", "NSString", "NSURL"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# The system Trash on Windows and Linux (MIT).
+trash = "5"
 
 [dev-dependencies]
 tempfile = "3"

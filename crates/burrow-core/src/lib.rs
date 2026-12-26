@@ -4,7 +4,11 @@
 //! Burrow's file work, free of the plugin API so it can be tested on temporary folders.
 
 mod error;
+pub mod jobs;
 pub mod list;
 pub mod location;
+pub mod ops;
+pub mod trash;
+pub mod undo;
 
 pub use error::{Error, Kind, Result};

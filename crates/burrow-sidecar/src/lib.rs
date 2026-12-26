@@ -5,6 +5,7 @@
 //! folders are open, then runs the method on a blocking thread.
 
 mod host;
+mod jobs;
 pub mod service;
 
 use std::path::PathBuf;

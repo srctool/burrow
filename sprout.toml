@@ -17,8 +17,8 @@ keepAlive = false
 id = "browse"
 required = true
 memory = { views = "150MB", sidecar = "200MB" }
-# `direct` lets the sidecar list and change files where they are, only inside opened folders.
-permissions = { fs = { read = ["project"], write = ["project"], direct = ["project"] }, system = { open = true } }
+# Copy Path writes the clipboard. `direct` lets the sidecar list and change files where they are, only inside opened folders.
+permissions = { fs = { read = ["project"], write = ["project"], direct = ["project"] }, clipboard = ["write"], system = { open = true } }
 
 [[contributes.views]]
 id = "main"
