@@ -12,12 +12,14 @@ use base64::Engine;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
+use burrow_core::tags::Store;
 use burrow_core::undo::{Journal, Step};
 use burrow_core::{Error, Kind, Result, list};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::find::Find;
 use crate::jobs::Jobs;
 
 pub const METHODS: &[&str] = &[
@@ -38,6 +40,12 @@ pub const METHODS: &[&str] = &[
     "burrow.job.answer",
     "burrow.undo",
     "burrow.redo",
+    "burrow.search",
+    "burrow.tags",
+    "burrow.tagged",
+    "burrow.tag.create",
+    "burrow.tag.set",
+    "burrow.tag.edit",
 ];
 
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
@@ -50,6 +58,8 @@ pub struct Service {
     storage: Mutex<Option<PathBuf>>,
     jobs: Jobs,
     journal: Arc<Mutex<Journal>>,
+    tags: Arc<Mutex<Store>>,
+    find: Find,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -118,6 +128,44 @@ struct AnswerParams {
 }
 
 #[derive(Deserialize)]
+struct SearchParams {
+    query: String,
+    #[serde(default)]
+    hidden: bool,
+}
+
+#[derive(Deserialize)]
+struct TaggedParams {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CreateTag {
+    name: String,
+    #[serde(default)]
+    color: u8,
+}
+
+#[derive(Deserialize)]
+struct SetTags {
+    uris: Vec<String>,
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditTag {
+    name: String,
+    new_name: Option<String>,
+    color: Option<u8>,
+    #[serde(default)]
+    delete: bool,
+}
+
+#[derive(Deserialize)]
 struct SessionParams {
     session: Value,
 }
@@ -139,6 +187,7 @@ impl Service {
         {
             *lock(&self.journal) = journal;
         }
+        *lock(&self.tags) = Store::load(&path.join("tags.json"));
         *lock(&self.storage) = Some(path);
     }
 
@@ -158,10 +207,20 @@ impl Service {
         lock(&self.storage).as_ref().map(|s| s.join("undo.json"))
     }
 
+    fn tag_file(&self) -> Option<PathBuf> {
+        lock(&self.storage).as_ref().map(|s| s.join("tags.json"))
+    }
+
     /// Records what an action did, in memory and on disk.
     fn recorder(&self) -> impl FnOnce(Vec<Step>) + Send + 'static {
         let (journal, file) = (self.journal.clone(), self.undo_file());
+        let (tags, tag_file) = (self.tags.clone(), self.tag_file());
         move |steps| {
+            let moves = steps.iter().filter_map(|step| match step {
+                Step::Moved { from, to } => Some((from.clone(), to.clone())),
+                _ => None,
+            });
+            follow(&tags, tag_file.as_deref(), moves);
             let mut journal = lock(&journal);
             journal.record(steps);
             keep(file.as_deref(), &journal);
@@ -204,7 +263,60 @@ impl Service {
             journal.undo(allowed)
         };
         keep(self.undo_file().as_deref(), &journal);
+        follow(&self.tags, self.tag_file().as_deref(), journal.take_moves());
         Ok(json!({ "done": done? }))
+    }
+
+    /// Each item with its tags and their colours.
+    fn tagged_items(&self, roots: &Roots, mut items: Vec<list::Item>) -> Vec<list::Item> {
+        let mut store = lock(&self.tags);
+        let mut new = false;
+        for item in &mut items {
+            let Ok(path) = roots.resolve_entry(&item.uri) else {
+                continue;
+            };
+            new |= store.seen(&path);
+            item.tags = store.of(&path);
+        }
+        if new {
+            save(&store, self.tag_file().as_deref());
+        }
+        items
+    }
+
+    fn change_tags(&self, change: impl FnOnce(&mut Store) -> Result<()>) -> Result<Value> {
+        let mut store = lock(&self.tags);
+        let done = change(&mut store);
+        save(&store, self.tag_file().as_deref());
+        done.map(|()| json!({ "tags": store.all() }))
+    }
+
+    fn search(&self, p: SearchParams) -> Result<Value> {
+        let roots = self.roots();
+        self.find.refresh(&roots, &self.tags, self.tag_file());
+        // Asked before reading: a walk that ends in between must not pass for "all found".
+        let indexing = self.find.busy();
+        let (paths, capped) = self.find.search(&roots, &p.query, p.hidden);
+        let items: Vec<list::Item> = paths
+            .iter()
+            .filter_map(|path| list::item(&roots, path))
+            .collect();
+        Ok(json!({
+            "items": self.tagged_items(&roots, items),
+            "indexing": indexing,
+            "capped": capped,
+        }))
+    }
+
+    fn tagged(&self, p: TaggedParams) -> Result<Value> {
+        let roots = self.roots();
+        let paths = lock(&self.tags).tagged(&p.name);
+        let items: Vec<list::Item> = paths
+            .iter()
+            .filter(|path| roots.uri_of(path).is_some())
+            .filter_map(|path| list::item(&roots, path))
+            .collect();
+        Ok(json!({ "items": self.tagged_items(&roots, items) }))
     }
 
     pub fn handle(&self, method: &str, args: Value) -> Result<Value> {
@@ -222,7 +334,8 @@ impl Service {
                 let p: ListParams = params(args)?;
                 let roots = self.roots();
                 let path = roots.resolve(&p.uri)?;
-                Ok(json!({ "items": list::folder(&roots, &path, p.hidden)? }))
+                let items = list::folder(&roots, &path, p.hidden)?;
+                Ok(json!({ "items": self.tagged_items(&roots, items) }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;
@@ -324,6 +437,33 @@ impl Service {
                 self.control(p.id)?.answer(p.answer, p.all);
                 Ok(json!({}))
             }
+            "burrow.search" => self.search(params(args)?),
+            "burrow.tags" => {
+                // The walk is what finds Finder's own tags on files not yet listed.
+                self.find
+                    .refresh(&self.roots(), &self.tags, self.tag_file());
+                let indexing = self.find.busy();
+                let tags = lock(&self.tags).all();
+                Ok(json!({ "tags": tags, "indexing": indexing }))
+            }
+            "burrow.tagged" => self.tagged(params(args)?),
+            "burrow.tag.create" => {
+                let p: CreateTag = params(args)?;
+                self.change_tags(|store| store.create(&p.name, p.color))
+            }
+            "burrow.tag.set" => {
+                let p: SetTags = params(args)?;
+                let paths = entries(&self.roots(), &p.uris)?;
+                self.change_tags(|store| store.change(&paths, &p.add, &p.remove))
+            }
+            "burrow.tag.edit" => {
+                let p: EditTag = params(args)?;
+                self.change_tags(|store| {
+                    let color = p.color.unwrap_or_else(|| store.color(&p.name));
+                    let new = p.new_name.as_deref().unwrap_or(&p.name);
+                    store.retag(&p.name, (!p.delete).then_some((new, color)))
+                })
+            }
             "burrow.undo" => self.step_back(false),
             "burrow.redo" => self.step_back(true),
             other => Err(Error::new(
@@ -356,6 +496,30 @@ impl Service {
             "data": base64::engine::general_purpose::STANDARD.encode(bytes),
             "size": meta.len(),
         }))
+    }
+}
+
+/// Tags stay with what Burrow moved or renamed (FR-15).
+fn follow(
+    tags: &Mutex<Store>,
+    file: Option<&Path>,
+    moves: impl IntoIterator<Item = (PathBuf, PathBuf)>,
+) {
+    let mut store = lock(tags);
+    let mut changed = false;
+    for (from, to) in moves {
+        changed |= store.moved(&from, &to);
+    }
+    if changed {
+        save(&store, file);
+    }
+}
+
+pub(crate) fn save(store: &Store, file: Option<&Path>) {
+    if let Some(file) = file
+        && let Err(e) = store.save(file)
+    {
+        eprintln!("burrow: {e}");
     }
 }
 

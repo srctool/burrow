@@ -223,6 +223,15 @@ export class BurrowApp extends LitElement {
     this.selection = { uris: new Set([uri]), focus: uri };
   }
 
+  /** Whether hidden files are shown. */
+  protected showsHidden(): boolean {
+    return this.session?.hidden ?? false;
+  }
+
+  protected rootUris(): string[] {
+    return (this.roots ?? []).map((r) => r.uri);
+  }
+
   /** A right click that no item took. */
   protected background(_event: MouseEvent): void {}
 
@@ -292,7 +301,7 @@ export class BurrowApp extends LitElement {
     }
   }
 
-  private move(step: number, extend: boolean): void {
+  protected move(step: number, extend: boolean): void {
     const order = this.items().map((i) => i.uri);
     const next = stepped(order, this.selection.focus, step);
     if (!next) return;
@@ -515,7 +524,7 @@ export class BurrowApp extends LitElement {
 
   protected menu(_item: Item, _x: number, _y: number): void {}
 
-  private row(item: Item, extra = "") {
+  protected row(item: Item, extra = "") {
     const on = this.on(item);
     const chosen = this.selection.uris.has(item.uri);
     return html`<div
@@ -556,7 +565,7 @@ export class BurrowApp extends LitElement {
     return nothing;
   }
 
-  private tile(item: Item) {
+  protected tile(item: Item) {
     const on = this.on(item);
     const chosen = this.selection.uris.has(item.uri);
     return html`<div
@@ -576,7 +585,7 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
-  private listView(items: Item[]) {
+  protected listView(items: Item[]) {
     const sort = this.session?.sort;
     return html`<div class="row head">
         ${COLUMNS.map(
@@ -600,7 +609,7 @@ export class BurrowApp extends LitElement {
       ></lit-virtualizer>`;
   }
 
-  private gridView(items: Item[]) {
+  protected gridView(items: Item[]) {
     const rows: Item[][] = [];
     for (let at = 0; at < items.length; at += this.perRow) {
       rows.push(items.slice(at, at + this.perRow));
@@ -649,7 +658,7 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
-  private galleryView(items: Item[]) {
+  protected galleryView(items: Item[]) {
     const shown = this.focused() ?? items[0];
     return html`<div class="gallery">
       <burrow-preview .host=${this.host} .item=${shown} .details=${false}></burrow-preview>
@@ -665,7 +674,7 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
-  protected body() {
+  protected body(): unknown {
     const tab = this.tab;
     if (!tab) return nothing;
     const listing = this.listings.get(tab.uri);
@@ -782,7 +791,7 @@ export class BurrowApp extends LitElement {
       </div>
       ${this.footer()}
       <div class="status" role="status">
-        ${this.failed || `${this.items().length} items${chosen ? `, ${chosen} selected` : ""}`}
+        ${this.failed || `${this.items().length} ${this.items().length === 1 ? "item" : "items"}${chosen ? `, ${chosen} selected` : ""}`}
       </div>
       ${this.quickLook()}${this.overlays()}`;
   }

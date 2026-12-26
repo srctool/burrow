@@ -17,3 +17,6 @@
 - Ruling: the grid is Burrow's own on Bloom's virtualizer, not a copy of `gallery.ts`, which is tied to Bloom's protocol and stores. Cost if wrong: swap in Bloom's grid for tag media later.
 - Ruling: previews read bytes through the sidecar (`burrow.read`), so they also work inside archives; images, video and audio use Croft's stream and image cache.
 - Ruling: M5 is not part of this release, so nothing has been seen in a real Croft window; `tests/dev-host.mjs` stands in during development.
+- Ruling (M2): the first release has no dragging of files onto folders and no system file clipboard (croft#311); cut, copy and paste work inside Burrow.
+- Ruling (M3): search covers the folders Croft has open, skips `node_modules`, `.git` and `target`, stops at a million names and shows 500 results.
+- Ruling (M3): on Windows and Linux tags are Burrow's own, so a copy carries none and a file moved outside Burrow loses its tag. Finder tags on macOS both ways.
