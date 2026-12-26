@@ -65,6 +65,7 @@ def pack(triple: str, sidecar: Path, out: Path, tag: str | None) -> Path:
         add(archive, "sprout.toml", packed_manifest(manifest, triple, binary).encode())
         add(archive, manifest_field(manifest, "icon"), (ROOT / manifest_field(manifest, "icon")).read_bytes())
         add(archive, "LICENSE", (ROOT / "LICENSE").read_bytes())
+        add(archive, "NOTICES.txt", (ROOT / "NOTICES.txt").read_bytes())
         for path in files:
             add(archive, path.relative_to(ROOT).as_posix(), path.read_bytes())
         add(archive, f"sidecar/{triple}/{binary}", sidecar.read_bytes(), executable=True)

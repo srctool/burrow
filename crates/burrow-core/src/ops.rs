@@ -41,6 +41,10 @@ struct Flags {
     conflict: Option<Conflict>,
     answer: Option<(Answer, bool)>,
     for_all: Option<Answer>,
+    /// Work that can't stop half way: an extraction.
+    unpausable: bool,
+    /// Progress is left alone: the bytes were counted already.
+    uncounted: bool,
 }
 
 /// What a running job and whoever watches it share.
@@ -80,6 +84,27 @@ impl Control {
         self.set(|f| f.cancelled = true);
     }
 
+    pub fn set_pausable(&self, pausable: bool) {
+        self.set(|f| f.unpausable = !pausable);
+    }
+
+    pub fn pausable(&self) -> bool {
+        !lock(&self.flags).unpausable
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        lock(&self.flags).cancelled
+    }
+
+    /// While off, `total` and `add` change nothing.
+    pub fn counting(&self, on: bool) {
+        self.set(|f| f.uncounted = !on);
+    }
+
+    fn counts(&self) -> bool {
+        !lock(&self.flags).uncounted
+    }
+
     pub fn answer(&self, answer: Answer, all: bool) {
         self.set(|f| {
             if f.conflict.is_some() {
@@ -101,7 +126,9 @@ impl Control {
     }
 
     pub fn total(&self, total: u64) {
-        lock(&self.progress).total = total;
+        if self.counts() {
+            lock(&self.progress).total = total;
+        }
     }
 
     pub fn current(&self, name: &str) {
@@ -109,7 +136,9 @@ impl Control {
     }
 
     pub fn add(&self, bytes: u64) {
-        lock(&self.progress).bytes += bytes;
+        if self.counts() {
+            lock(&self.progress).bytes += bytes;
+        }
     }
 
     /// Waits while paused; fails once cancelled.

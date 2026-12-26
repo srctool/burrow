@@ -16,6 +16,9 @@ workspace = true
 serde = { version = "1.0", features = ["derive"] }
 # Burrow's own records: undo and tags (MIT OR Apache-2.0).
 serde_json = "1.0"
+# Archives, with Bale's engine at a fixed commit (MPL-2.0; its RAR reader carries the UnRAR
+# licence, see NOTICES.txt).
+bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
 # Copy-on-write clones where the file system has them (MIT OR Apache-2.0).
 reflink-copy = "0.1"
 

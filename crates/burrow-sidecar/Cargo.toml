@@ -25,3 +25,5 @@ tokio = { version = "1.54", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 tempfile = "3"
+# Tests make an archive with the engine that reads it.
+bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
