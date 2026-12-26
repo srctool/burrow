@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 Burrow contributors
+
+/** The one way the view reaches Croft and Burrow's sidecar. */
+import { connectView } from "@srctool/sprout";
+
+type Listener = (params: unknown) => void;
+
+export class Host {
+  readonly client = connectView();
+  #changed = new Set<Listener>();
+  #images = new Map<string, Promise<string | undefined>>();
+  #pending = new Map<string, (url: string | undefined) => void>();
+
+  constructor() {
+    this.client.onNotification("fs.changed", (params) => {
+      for (const listener of this.#changed) listener(params);
+    });
+    this.client.onNotification("fs.imageReady", (params) => {
+      const { uri, size, url } = params as { uri: string; size: string; url: string };
+      this.#pending.get(`${size} ${uri}`)?.(url);
+    });
+  }
+
+  request<T = unknown>(method: string, params?: unknown): Promise<T> {
+    return this.client.request(method as never, params as never) as Promise<T>;
+  }
+
+  /** A method of Burrow's own sidecar (ADR-66). */
+  call<T = unknown>(method: string, params: unknown = {}): Promise<T> {
+    return this.request<T>("sidecar.call", { method, params });
+  }
+
+  onTheme(apply: (tokens: Record<string, string>) => void): void {
+    this.client.ready.then((init) => apply(init.theme ?? {}));
+    this.client.onNotification("events.event", (params) => {
+      const event = params as { topic: string; payload?: { tokens?: Record<string, string> } };
+      if (event.topic === "theme.changed" && event.payload?.tokens) apply(event.payload.tokens);
+    });
+    this.request("events.subscribe", { topic: "theme.changed" }).catch(() => {});
+  }
+
+  /** Watches one folder; returns what stops it. */
+  watch(uri: string, changed: () => void): () => void {
+    let watchId: string | undefined;
+    let stopped = false;
+    const listener: Listener = (params) => {
+      if ((params as { watchId?: string }).watchId === watchId) changed();
+    };
+    this.#changed.add(listener);
+    this.request<{ watchId: string }>("fs.watch", { uri })
+      .then((made) => {
+        if (stopped) this.request("fs.unwatch", { watchId: made.watchId }).catch(() => {});
+        else watchId = made.watchId;
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+      this.#changed.delete(listener);
+      if (watchId) this.request("fs.unwatch", { watchId }).catch(() => {});
+    };
+  }
+
+  async streamUrl(uri: string): Promise<string | undefined> {
+    try {
+      return (await this.request<{ url: string }>("fs.streamUrl", { uri })).url;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** A picture at thumbnail or preview size from Croft's image cache. */
+  image(uri: string, size: "grid" | "carousel", modified: number): Promise<string | undefined> {
+    const key = `${size} ${uri} ${modified}`;
+    let made = this.#images.get(key);
+    if (!made) {
+      made = this.#makeImage(uri, size);
+      this.#images.set(key, made);
+      if (this.#images.size > 2000) {
+        const oldest = this.#images.keys().next().value;
+        if (oldest !== undefined) this.#images.delete(oldest);
+      }
+    }
+    return made;
+  }
+
+  async #makeImage(uri: string, size: "grid" | "carousel"): Promise<string | undefined> {
+    const key = `${size} ${uri}`;
+    const later = new Promise<string | undefined>((resolve) => {
+      this.#pending.set(key, resolve);
+      setTimeout(() => resolve(undefined), 8000);
+    });
+    try {
+      const made = await this.request<{ state: string; url?: string }>("fs.imageUrl", {
+        uri,
+        size,
+      });
+      if (made.state === "ready") return made.url;
+      return made.state === "pending" ? await later : undefined;
+    } catch {
+      return undefined;
+    } finally {
+      this.#pending.delete(key);
+    }
+  }
+
+  /** A file's bytes through the sidecar, up to `limit`. */
+  async bytes(
+    uri: string,
+    limit: number,
+  ): Promise<{ data: Uint8Array<ArrayBuffer>; size: number }> {
+    const parts: Uint8Array[] = [];
+    let offset = 0;
+    let size = 0;
+    do {
+      const got = await this.call<{ data: string; size: number }>("burrow.read", {
+        uri,
+        offset,
+        length: Math.min(limit - offset, 1 << 20),
+      });
+      const part = Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0));
+      if (part.length === 0) break;
+      parts.push(part);
+      offset += part.length;
+      size = got.size;
+    } while (offset < Math.min(size, limit));
+    const data = new Uint8Array(offset);
+    let at = 0;
+    for (const part of parts) {
+      data.set(part, at);
+      at += part.length;
+    }
+    return { data, size };
+  }
+}
+
+export const message = (error: unknown): string =>
+  (error as { message?: string } | null)?.message ?? String(error);

@@ -1,0 +1,768 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 Burrow contributors
+
+/** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
+import "@lit-labs/virtualizer";
+import "./preview.js";
+import "./thumb.js";
+
+import { html, LitElement, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+
+import { Host, message } from "./host.js";
+import {
+  clampPanel,
+  closeTab,
+  crumbs,
+  formatDate,
+  formatSize,
+  freshSession,
+  go,
+  goBack,
+  goForward,
+  type Item,
+  moveTab,
+  NOTHING,
+  nameOf,
+  newTab,
+  parentOf,
+  restore,
+  rootOf,
+  type Selection,
+  type Session,
+  type SortKey,
+  select,
+  sortItems,
+  stepped,
+  type Tab,
+  VIEWS,
+  type ViewKind,
+} from "./model.js";
+import { styles } from "./styles.js";
+import { icon } from "./thumb.js";
+
+interface Root {
+  uri: string;
+  name: string;
+}
+
+interface Listing {
+  items?: Item[];
+  error?: string;
+}
+
+const TILE = 120;
+const VIEW_ICONS: Record<ViewKind, string> = { list: "☰", grid: "▦", columns: "▥", gallery: "▣" };
+const COLUMNS: [SortKey, string][] = [
+  ["name", "Name"],
+  ["size", "Size"],
+  ["kind", "Kind"],
+  ["modified", "Modified"],
+];
+
+export class BurrowApp extends LitElement {
+  static override styles = styles;
+  static override properties = {
+    roots: { state: true },
+    session: { state: true },
+    listings: { state: true },
+    selection: { state: true },
+    quick: { state: true },
+    perRow: { state: true },
+    failed: { state: true },
+  };
+
+  declare private roots: Root[] | undefined;
+  declare private session: Session | undefined;
+  declare private listings: Map<string, Listing>;
+  declare private selection: Selection;
+  declare private quick: boolean;
+  declare private perRow: number;
+  declare private failed: string;
+
+  readonly host = new Host();
+  #watches = new Map<string, () => void>();
+  #saving: ReturnType<typeof setTimeout> | undefined;
+  #typed = "";
+  #typedAt = 0;
+  #resize = new ResizeObserver(([entry]) => {
+    if (entry) this.perRow = Math.max(1, Math.floor((entry.contentRect.width - 16) / TILE));
+  });
+  #keys = (event: KeyboardEvent) => this.onKey(event);
+
+  constructor() {
+    super();
+    this.listings = new Map();
+    this.selection = NOTHING;
+    this.quick = false;
+    this.perRow = 6;
+    this.failed = "";
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("keydown", this.#keys);
+    this.host.onTheme((tokens) => {
+      for (const [name, value] of Object.entries(tokens)) {
+        if (name.startsWith("--camo-")) document.documentElement.style.setProperty(name, value);
+      }
+    });
+    void this.start();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener("keydown", this.#keys);
+    this.#resize.disconnect();
+    for (const stop of this.#watches.values()) stop();
+  }
+
+  protected async start(): Promise<void> {
+    try {
+      await this.host.client.ready;
+      const { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
+      this.roots = roots;
+      const first = roots[0];
+      if (!first) return;
+      const uris = roots.map((r) => r.uri);
+      const kept = await this.host.call<{ session: unknown }>("burrow.session.get");
+      this.session = restore(kept.session, uris) ?? freshSession(first.uri);
+      this.show();
+    } catch (error) {
+      this.failed = message(error);
+    }
+  }
+
+  get tab(): Tab | undefined {
+    return this.session?.tabs[this.session.active];
+  }
+
+  /** The folders on screen: the tab's, and in columns every folder above it too. */
+  private folders(): string[] {
+    const tab = this.tab;
+    if (!tab) return [];
+    if (tab.view !== "columns") return [tab.uri];
+    const root = this.rootFor(tab.uri);
+    return root ? crumbs(tab.uri, root.uri, root.name).map((c) => c.uri) : [tab.uri];
+  }
+
+  private rootFor(uri: string): Root | undefined {
+    const found = rootOf(
+      uri,
+      (this.roots ?? []).map((r) => r.uri),
+    );
+    return this.roots?.find((r) => r.uri === found);
+  }
+
+  /** Lists and watches what is on screen, and drops what is not. */
+  protected show(): void {
+    const wanted = new Set(this.folders());
+    for (const [uri, stop] of this.#watches) {
+      if (!wanted.has(uri)) {
+        stop();
+        this.#watches.delete(uri);
+      }
+    }
+    for (const uri of wanted) {
+      if (this.#watches.has(uri)) continue;
+      this.#watches.set(
+        uri,
+        this.host.watch(uri, () => void this.list(uri)),
+      );
+      void this.list(uri);
+    }
+  }
+
+  async list(uri: string): Promise<void> {
+    let listing: Listing;
+    try {
+      listing = await this.host.call<{ items: Item[] }>("burrow.list", {
+        uri,
+        hidden: this.session?.hidden ?? false,
+      });
+    } catch (error) {
+      listing = { error: message(error) };
+    }
+    this.listings = new Map(this.listings).set(uri, listing);
+  }
+
+  refresh(): void {
+    for (const uri of this.folders()) void this.list(uri);
+  }
+
+  /** Keeps a change to the session, and saves it shortly after. */
+  protected keep(session: Session): void {
+    this.session = session;
+    this.show();
+    clearTimeout(this.#saving);
+    this.#saving = setTimeout(() => {
+      this.host.call("burrow.session.set", { session: this.session }).catch(() => {});
+    }, 300);
+  }
+
+  private change(tab: Tab): void {
+    const session = this.session;
+    if (!session) return;
+    if (tab.uri !== this.tab?.uri) this.selection = NOTHING;
+    this.keep({
+      ...session,
+      tabs: session.tabs.map((t, i) => (i === session.active ? tab : t)),
+    });
+  }
+
+  navigate(uri: string): void {
+    if (this.tab) this.change(go(this.tab, uri));
+  }
+
+  private activate(index: number): void {
+    if (!this.session || index === this.session.active) return;
+    this.selection = NOTHING;
+    this.keep({ ...this.session, active: index });
+  }
+
+  private addTab(uri = this.tab?.uri): void {
+    if (!this.session || !uri) return;
+    this.selection = NOTHING;
+    const tabs = [...this.session.tabs, newTab(uri, this.tab?.view)];
+    this.keep({ ...this.session, tabs, active: tabs.length - 1 });
+  }
+
+  private removeTab(index: number): void {
+    if (!this.session) return;
+    this.selection = NOTHING;
+    this.keep(closeTab(this.session, index));
+  }
+
+  items(uri = this.tab?.uri): Item[] {
+    const listing = uri ? this.listings.get(uri) : undefined;
+    return listing?.items && this.session ? sortItems(listing.items, this.session.sort) : [];
+  }
+
+  /** The item keys act on. */
+  focused(): Item | undefined {
+    return this.items().find((i) => i.uri === this.selection.focus);
+  }
+
+  selected(): Item[] {
+    return this.items().filter((i) => this.selection.uris.has(i.uri));
+  }
+
+  private pick(item: Item, event?: MouseEvent): void {
+    const order = this.items().map((i) => i.uri);
+    const mode = event?.shiftKey ? "range" : event?.metaKey || event?.ctrlKey ? "toggle" : "one";
+    this.selection = select(this.selection, order, item.uri, mode);
+  }
+
+  private open(item: Item): void {
+    if (item.kind === "file") {
+      this.host
+        .request("openers.open", { uri: item.uri })
+        .catch((error) => (this.failed = message(error)));
+    } else {
+      this.navigate(item.uri);
+    }
+  }
+
+  private up(): void {
+    const tab = this.tab;
+    if (!tab) return;
+    const above = parentOf(
+      tab.uri,
+      (this.roots ?? []).map((r) => r.uri),
+    );
+    if (above) {
+      this.navigate(above);
+      this.selection = { uris: new Set([tab.uri]), focus: tab.uri };
+    }
+  }
+
+  private move(step: number, extend: boolean): void {
+    const order = this.items().map((i) => i.uri);
+    const next = stepped(order, this.selection.focus, step);
+    if (!next) return;
+    this.selection = extend
+      ? { uris: new Set([...this.selection.uris, next]), focus: next }
+      : select(this.selection, order, next, "one");
+    void this.updateComplete.then(() => {
+      const list = this.renderRoot.querySelector("lit-virtualizer");
+      const at = order.indexOf(next);
+      const row = this.tab?.view === "grid" ? Math.floor(at / this.perRow) : at;
+      list?.element(row)?.scrollIntoView({ block: "nearest" });
+      this.renderRoot
+        .querySelector(`[data-uri="${CSS.escape(next)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  }
+
+  /** Keys the file list and the window answer. Returns whether it did. */
+  protected onKey(event: KeyboardEvent): boolean {
+    const target = event.composedPath()[0] as HTMLElement | undefined;
+    if (target?.matches?.("input, textarea, select, video, audio")) return false;
+    if (event.key === "Escape") {
+      if (this.quick) this.quick = false;
+      else this.selection = NOTHING;
+      return true;
+    }
+    const tab = this.tab;
+    const session = this.session;
+    if (!tab || !session) return false;
+    const mod = event.metaKey || event.ctrlKey;
+    const grid = tab.view === "grid";
+    const flat = tab.view === "gallery";
+    const done = (..._did: unknown[]) => {
+      event.preventDefault();
+      return true;
+    };
+    if (mod) {
+      const view = VIEWS[Number(event.key) - 1];
+      if (view) return done(this.change({ ...tab, view }));
+      switch (event.key.toLowerCase()) {
+        case "t":
+          return done(this.addTab());
+        case "w":
+          return done(this.removeTab(session.active));
+        case "i":
+          return done(this.keep({ ...session, panel: !session.panel }));
+        case "[":
+          return done(this.change(goBack(tab)));
+        case "]":
+          return done(this.change(goForward(tab)));
+        case "arrowup":
+          return done(this.up());
+        case "a":
+          this.selection = {
+            uris: new Set(this.items().map((i) => i.uri)),
+            focus: this.selection.focus,
+          };
+          return done();
+        default:
+          return false;
+      }
+    }
+    // A focused button or link keeps its own Space and Enter.
+    const pressing = target?.matches?.("button, a") && !target.closest("[data-uri]");
+    if (pressing && (event.key === " " || event.key === "Enter")) return false;
+    const item = this.focused();
+    switch (event.key) {
+      case " ":
+        if (item) this.quick = !this.quick;
+        return done();
+      case "Enter":
+        if (item) this.open(item);
+        return done();
+      case "ArrowDown":
+        return done(this.move(grid ? this.perRow : 1, event.shiftKey));
+      case "ArrowUp":
+        return done(this.move(grid ? -this.perRow : -1, event.shiftKey));
+      case "ArrowRight":
+        if (tab.view === "columns") {
+          if (item && item.kind !== "file") this.navigate(item.uri);
+        } else if (grid || flat || this.quick) this.move(1, event.shiftKey);
+        return done();
+      case "ArrowLeft":
+        if (tab.view === "columns") this.up();
+        else if (grid || flat || this.quick) this.move(-1, event.shiftKey);
+        return done();
+      case "Backspace":
+        return done(this.up());
+      default:
+        if (event.key.length !== 1 || event.altKey) return false;
+        return done(this.typeAhead(event.key));
+    }
+  }
+
+  private typeAhead(key: string): void {
+    const now = Date.now();
+    this.#typed = now - this.#typedAt > 800 ? key : this.#typed + key;
+    this.#typedAt = now;
+    const wanted = this.#typed.toLowerCase();
+    const found = this.items().find((i) => i.name.toLowerCase().startsWith(wanted));
+    if (found) {
+      this.selection = { uris: new Set([found.uri]), focus: found.uri };
+      this.move(0, false);
+    }
+  }
+
+  protected tabBar() {
+    const session = this.session;
+    if (!session) return nothing;
+    return html`<div class="bar tabs" role="tablist">
+      ${session.tabs.map(
+        (tab, i) => html`<span
+          class="tab ${i === session.active ? "on" : ""}"
+          draggable="true"
+          @dragstart=${(e: DragEvent) => e.dataTransfer?.setData("text/burrow-tab", String(i))}
+          @dragover=${(e: DragEvent) => e.preventDefault()}
+          @drop=${(e: DragEvent) => {
+            const from = e.dataTransfer?.getData("text/burrow-tab");
+            if (from) this.keep(moveTab(session, Number(from), i));
+          }}
+        >
+          <button role="tab" aria-selected=${i === session.active} @click=${() => this.activate(i)}>
+            ${this.rootFor(tab.uri)?.uri === tab.uri ? this.rootFor(tab.uri)?.name : nameOf(tab.uri)}
+          </button>
+          ${
+            session.tabs.length > 1
+              ? html`<button aria-label="Close tab" @click=${() => this.removeTab(i)}>×</button>`
+              : nothing
+          }
+        </span>`,
+      )}
+      <button aria-label="New tab" title="New tab" @click=${() => this.addTab()}>＋</button>
+    </div>`;
+  }
+
+  protected toolBar() {
+    const tab = this.tab;
+    const session = this.session;
+    if (!tab || !session) return nothing;
+    const root = this.rootFor(tab.uri);
+    return html`<div class="bar" role="toolbar">
+      <button aria-label="Back" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>‹</button>
+      <button aria-label="Forward" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>›</button>
+      <button aria-label="Up" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>↑</button>
+      <span class="crumbs">
+        ${
+          root
+            ? crumbs(tab.uri, root.uri, root.name).map(
+                (c, i) =>
+                  html`${i ? html`<span>/</span>` : nothing}<button
+                      @click=${() => this.navigate(c.uri)}
+                    >${c.name}</button>`,
+              )
+            : nothing
+        }
+      </span>
+      ${this.tools()}
+      ${VIEWS.map(
+        (view, i) => html`<button
+          aria-label="${view} view"
+          title="${view} (⌘/Ctrl+${i + 1})"
+          aria-pressed=${tab.view === view}
+          @click=${() => this.change({ ...tab, view })}
+        >
+          ${VIEW_ICONS[view]}
+        </button>`,
+      )}
+      <button
+        aria-pressed=${session.hidden}
+        title="Show hidden files"
+        @click=${() => {
+          this.keep({ ...session, hidden: !session.hidden });
+          this.refresh();
+        }}
+      >
+        .*
+      </button>
+      <button
+        aria-label="Preview panel"
+        title="Preview panel (⌘/Ctrl+I)"
+        aria-pressed=${session.panel}
+        @click=${() => this.keep({ ...session, panel: !session.panel })}
+      >
+        ◧
+      </button>
+    </div>`;
+  }
+
+  /** Buttons added between the path bar and the view switch. */
+  protected tools(): unknown {
+    return nothing;
+  }
+
+  protected places() {
+    return html`<h2>Places</h2>
+      ${this.roots?.map(
+        (root) => html`<button
+          title=${root.name}
+          class=${this.tab && this.rootFor(this.tab.uri)?.uri === root.uri ? "selected" : ""}
+          @click=${() => this.navigate(root.uri)}
+          @auxclick=${() => this.addTab(root.uri)}
+        >
+          📁 ${root.name}
+        </button>`,
+      )}`;
+  }
+
+  /** What a click, double click and right click do on an item. */
+  protected on(item: Item) {
+    return {
+      click: (e: MouseEvent) => this.pick(item, e),
+      open: () => this.open(item),
+      menu: (e: MouseEvent) => {
+        e.preventDefault();
+        if (!this.selection.uris.has(item.uri)) this.pick(item);
+        this.menu(item, e.clientX, e.clientY);
+      },
+    };
+  }
+
+  protected menu(_item: Item, _x: number, _y: number): void {}
+
+  private row(item: Item, extra = "") {
+    const on = this.on(item);
+    const chosen = this.selection.uris.has(item.uri);
+    return html`<div
+      class="row ${chosen ? "selected" : extra}"
+      role="option"
+      aria-selected=${chosen}
+      data-uri=${item.uri}
+      @click=${on.click}
+      @dblclick=${on.open}
+      @contextmenu=${on.menu}
+    >
+      <span>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
+      <span>${item.kind === "folder" ? "" : formatSize(item.size)}</span>
+      <span>${item.kind === "folder" ? "Folder" : (item.name.split(".").slice(1).at(-1) ?? "")}</span>
+      <span>${formatDate(item.modified)}</span>
+    </div>`;
+  }
+
+  /** A row of the deepest column: the name alone, with every gesture a list row has. */
+  private entry(item: Item) {
+    const on = this.on(item);
+    const chosen = this.selection.uris.has(item.uri);
+    return html`<div
+      class="row ${chosen ? "selected" : ""}"
+      role="option"
+      aria-selected=${chosen}
+      data-uri=${item.uri}
+      @click=${on.click}
+      @dblclick=${on.open}
+      @contextmenu=${on.menu}
+    >
+      <span>${icon(item)}</span><span>${item.name} ${this.marks(item)}</span>
+    </div>`;
+  }
+
+  /** Extra marks after a name. */
+  protected marks(_item: Item): unknown {
+    return nothing;
+  }
+
+  private tile(item: Item) {
+    const on = this.on(item);
+    const chosen = this.selection.uris.has(item.uri);
+    return html`<div
+      class="tile ${chosen ? "selected" : ""}"
+      role="option"
+      aria-selected=${chosen}
+      aria-label=${item.name}
+      title=${item.name}
+      data-uri=${item.uri}
+      @click=${on.click}
+      @dblclick=${on.open}
+      @contextmenu=${on.menu}
+    >
+      <burrow-thumb .host=${this.host} .item=${item}></burrow-thumb>
+      <span>${item.name}</span>
+      ${this.marks(item)}
+    </div>`;
+  }
+
+  private listView(items: Item[]) {
+    const sort = this.session?.sort;
+    return html`<div class="row head">
+        ${COLUMNS.map(
+          ([key, name]) => html`<button
+            @click=${() => {
+              if (!this.session) return;
+              const down = sort?.key === key && !sort.down;
+              this.keep({ ...this.session, sort: { key, down } });
+            }}
+          >
+            ${name} ${sort?.key === key ? (sort.down ? "▾" : "▴") : ""}
+          </button>`,
+        )}
+      </div>
+      <lit-virtualizer
+        scroller
+        role="listbox"
+        aria-multiselectable="true"
+        .items=${items}
+        .renderItem=${(item: Item) => this.row(item)}
+      ></lit-virtualizer>`;
+  }
+
+  private gridView(items: Item[]) {
+    const rows: Item[][] = [];
+    for (let at = 0; at < items.length; at += this.perRow) {
+      rows.push(items.slice(at, at + this.perRow));
+    }
+    return html`<lit-virtualizer
+      scroller
+      role="listbox"
+      aria-multiselectable="true"
+      .items=${rows}
+      .renderItem=${(row: Item[]) =>
+        html`<div class="tiles">
+          ${repeat(
+            row,
+            (i) => i.uri,
+            (i) => this.tile(i),
+          )}
+        </div>`}
+    ></lit-virtualizer>`;
+  }
+
+  private columnsView() {
+    const folders = this.folders();
+    return html`<div class="columns">
+      ${folders.map((uri, depth) => {
+        const trail = folders[depth + 1];
+        const current = depth === folders.length - 1;
+        return html`<div class="column" role="listbox">
+          ${this.items(uri).map((item) => {
+            if (current) return this.entry(item);
+            return html`<div
+              class="row ${item.uri === trail ? "trail" : ""}"
+              role="option"
+              aria-selected=${item.uri === trail}
+              @click=${() => {
+                if (item.kind === "file") {
+                  this.navigate(uri);
+                  this.selection = { uris: new Set([item.uri]), focus: item.uri };
+                } else this.navigate(item.uri);
+              }}
+            >
+              <span>${icon(item)}</span><span>${item.name}</span>
+            </div>`;
+          })}
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  private galleryView(items: Item[]) {
+    const shown = this.focused() ?? items[0];
+    return html`<div class="gallery">
+      <burrow-preview .host=${this.host} .item=${shown} .details=${false}></burrow-preview>
+      <lit-virtualizer
+        class="strip"
+        scroller
+        layout-direction="horizontal"
+        role="listbox"
+        .layout=${{ direction: "horizontal" }}
+        .items=${items}
+        .renderItem=${(i: Item) => this.tile(i)}
+      ></lit-virtualizer>
+    </div>`;
+  }
+
+  protected body() {
+    const tab = this.tab;
+    if (!tab) return nothing;
+    const listing = this.listings.get(tab.uri);
+    if (!listing) return html`<p class="empty">Loading…</p>`;
+    if (listing.error) {
+      return html`<div class="empty">
+        <p>${listing.error}</p>
+        <button @click=${() => this.list(tab.uri)}>Retry</button>
+      </div>`;
+    }
+    if (tab.view === "columns") return this.columnsView();
+    const items = this.items();
+    if (!items.length) return html`<p class="empty">This folder is empty</p>`;
+    if (tab.view === "grid") return this.gridView(items);
+    if (tab.view === "gallery") return this.galleryView(items);
+    return this.listView(items);
+  }
+
+  private split() {
+    const session = this.session;
+    if (!session?.panel) return nothing;
+    const size = (width: number) => this.keep({ ...session, panelWidth: clampPanel(width) });
+    return html`<div
+        class="split"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the preview panel"
+        aria-valuenow=${session.panelWidth}
+        tabindex="0"
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.stopPropagation();
+          size(session.panelWidth + (e.key === "ArrowLeft" ? 20 : -20));
+        }}
+        @pointerdown=${(down: PointerEvent) => {
+          const bar = down.currentTarget as HTMLElement;
+          bar.setPointerCapture(down.pointerId);
+          const from = session.panelWidth + down.clientX;
+          const move = (e: PointerEvent) => size(from - e.clientX);
+          bar.addEventListener("pointermove", move);
+          bar.addEventListener("pointerup", () => bar.removeEventListener("pointermove", move), {
+            once: true,
+          });
+        }}
+      ></div>
+      <aside style="width:${session.panelWidth}px" aria-label="Preview">
+        <burrow-preview .host=${this.host} .item=${this.focused()}></burrow-preview>
+      </aside>`;
+  }
+
+  private quickLook() {
+    const item = this.focused();
+    if (!this.quick || !item) return nothing;
+    return html`<div class="overlay" @click=${(e: Event) => {
+      if (e.target === e.currentTarget) this.quick = false;
+    }}>
+      <div class="sheet quick" role="dialog" aria-label="Quick Look">
+        <header>
+          <button aria-label="Previous" @click=${() => this.move(-1, false)}>‹</button>
+          <button aria-label="Next" @click=${() => this.move(1, false)}>›</button>
+          <strong>${item.name}</strong>
+          <button @click=${() => this.open(item)}>Open</button>
+          <button aria-label="Close" @click=${() => (this.quick = false)}>×</button>
+        </header>
+        <burrow-preview .host=${this.host} .item=${item} large .details=${false}></burrow-preview>
+      </div>
+    </div>`;
+  }
+
+  /** Dialogs and menus drawn over everything. */
+  protected overlays(): unknown {
+    return nothing;
+  }
+
+  protected sidebar(): unknown {
+    return this.places();
+  }
+
+  override render() {
+    if (this.failed && !this.session) return html`<p class="empty">${this.failed}</p>`;
+    if (this.roots?.length === 0) {
+      return html`<div class="empty">
+        <p>No folder is open.</p>
+        <p>Open a folder as a project in Croft, then Burrow shows it here.</p>
+        <button @click=${() => this.start()}>Look again</button>
+      </div>`;
+    }
+    if (!this.session) return html`<p class="empty">Loading…</p>`;
+    const chosen = this.selection.uris.size;
+    return html`${this.tabBar()}${this.toolBar()}
+      <div class="main">
+        <nav aria-label="Places">${this.sidebar()}</nav>
+        <div
+          class="content"
+          @click=${(e: Event) => {
+            const path = e.composedPath() as HTMLElement[];
+            if (!path.some((t) => t.matches?.("[data-uri], button, video, audio, article, pre"))) {
+              this.selection = NOTHING;
+            }
+          }}
+        >
+          ${this.body()}
+        </div>
+        ${this.split()}
+      </div>
+      <div class="status" role="status">
+        ${this.failed || `${this.items().length} items${chosen ? `, ${chosen} selected` : ""}`}
+      </div>
+      ${this.quickLook()}${this.overlays()}`;
+  }
+
+  protected override firstUpdated(): void {
+    this.#resize.observe(this);
+  }
+}
+customElements.define("burrow-app", BurrowApp);

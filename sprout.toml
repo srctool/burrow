@@ -1,0 +1,31 @@
+# Burrow's manifest. Reference: Croft's Plugin Model.
+id = "srctool.burrow"
+name = "Burrow"
+version = "0.1.0"
+api = "^0.8"
+license = "MPL-2.0"
+icon = "icon.svg"
+
+[updates]
+source = "github:srctool/burrow"
+
+[sidecar]
+command = "bin/burrow-sidecar"
+keepAlive = false
+
+[[parts]]
+id = "browse"
+required = true
+memory = { views = "150MB", sidecar = "200MB" }
+# `direct` lets the sidecar list and change files where they are, only inside opened folders.
+permissions = { fs = { read = ["project"], write = ["project"], direct = ["project"] }, system = { open = true } }
+
+[[contributes.views]]
+id = "main"
+part = "browse"
+area = "main"
+title = "Burrow"
+entry = "views/main/dist/index.html"
+
+[workbench]
+layout = ["main:main"]
