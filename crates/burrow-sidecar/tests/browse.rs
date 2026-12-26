@@ -49,3 +49,66 @@ fn fr3_the_session_comes_back_after_a_restart() {
     let got = second.handle("burrow.session.get", json!({})).unwrap();
     assert_eq!(got["session"], session);
 }
+
+/// Asks for the jobs until `id` ends, as a view does.
+fn finished(service: &Service, id: u64) -> String {
+    loop {
+        let report = service.handle("burrow.jobs", json!({})).unwrap();
+        let job = report["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|j| j["id"] == id);
+        match job.map(|j| j["state"].as_str().unwrap().to_owned()) {
+            Some(state) if state != "running" => return state,
+            _ => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+}
+
+#[test]
+fn fr9_files_are_made_renamed_copied_and_undone_by_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    service.set_storage(dir.path().join(".store"));
+
+    let made = service
+        .handle(
+            "burrow.newFolder",
+            json!({ "uri": "croft://local/p1/", "name": "new" }),
+        )
+        .unwrap();
+    let renamed = service
+        .handle(
+            "burrow.rename",
+            json!({ "uri": made["uri"], "name": "kept" }),
+        )
+        .unwrap();
+    assert_eq!(renamed["uri"], "croft://local/p1/kept");
+    std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+    let job = service
+        .handle(
+            "burrow.copy",
+            json!({ "sources": ["croft://local/p1/a.txt"], "into": "croft://local/p1/kept" }),
+        )
+        .unwrap();
+    assert_eq!(finished(&service, job["job"].as_u64().unwrap()), "done");
+    assert!(dir.path().join("kept/a.txt").exists());
+
+    // What could be undone still can after a restart: the rename is under the copy.
+    assert!(dir.path().join(".store/undo.json").exists());
+    let outside = service.handle(
+        "burrow.move",
+        json!({ "sources": ["croft://local/p1/a.txt"], "into": "croft://local/p2/" }),
+    );
+    assert_eq!(outside.unwrap_err().code, "burrow-location-open-denied");
+    service.handle("burrow.undo", json!({})).unwrap();
+    assert!(!dir.path().join("kept/a.txt").exists());
+    service.handle("burrow.undo", json!({})).unwrap();
+    assert!(dir.path().join("new").is_dir());
+}
