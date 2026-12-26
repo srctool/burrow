@@ -195,7 +195,11 @@ fn fr17_ac6_an_archive_opens_like_a_folder_and_one_file_comes_out_alone() {
             .clone()
     };
 
-    assert_eq!(list("croft://local/p1/")[1]["kind"], "archive");
+    // A folder is listed in the file system's order.
+    let here = list("croft://local/p1/");
+    let mut entries = here.as_array().unwrap().iter();
+    let packed = entries.find(|i| i["name"] == "pack.zip").unwrap();
+    assert_eq!(packed["kind"], "archive");
     let top = list("croft://local/p1/pack.zip");
     assert_eq!(top[0]["uri"], "croft://local/p1/pack.zip/docs");
     assert_eq!(list("croft://local/p1/pack.zip/docs")[1]["name"], "b.txt");
