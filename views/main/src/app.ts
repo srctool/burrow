@@ -6,7 +6,7 @@ import "@lit-labs/virtualizer";
 import "./preview.js";
 import "./thumb.js";
 
-import { html, LitElement, nothing } from "lit";
+import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
 import { Host, message } from "./host.js";
@@ -61,7 +61,7 @@ const COLUMNS: [SortKey, string][] = [
 ];
 
 export class BurrowApp extends LitElement {
-  static override styles = styles;
+  static override styles: CSSResultGroup = styles;
   static override properties = {
     roots: { state: true },
     session: { state: true },
@@ -203,12 +203,28 @@ export class BurrowApp extends LitElement {
   private change(tab: Tab): void {
     const session = this.session;
     if (!session) return;
-    if (tab.uri !== this.tab?.uri) this.selection = NOTHING;
+    if (tab.uri !== this.tab?.uri) {
+      this.selection = NOTHING;
+      this.failed = "";
+    }
     this.keep({
       ...session,
       tabs: session.tabs.map((t, i) => (i === session.active ? tab : t)),
     });
   }
+
+  /** Says in the status bar why something didn't work. */
+  protected say(problem: string): void {
+    this.failed = problem;
+  }
+
+  /** Selects one entry of the current folder. */
+  protected choose(uri: string): void {
+    this.selection = { uris: new Set([uri]), focus: uri };
+  }
+
+  /** A right click that no item took. */
+  protected background(_event: MouseEvent): void {}
 
   navigate(uri: string): void {
     if (this.tab) this.change(go(this.tab, uri));
@@ -724,6 +740,11 @@ export class BurrowApp extends LitElement {
     return nothing;
   }
 
+  /** Drawn above the status bar. */
+  protected footer(): unknown {
+    return nothing;
+  }
+
   protected sidebar(): unknown {
     return this.places();
   }
@@ -738,12 +759,16 @@ export class BurrowApp extends LitElement {
       </div>`;
     }
     if (!this.session) return html`<p class="empty">Loading…</p>`;
-    const chosen = this.selection.uris.size;
+    const chosen = this.selected().length;
     return html`${this.tabBar()}${this.toolBar()}
       <div class="main">
         <nav aria-label="Places">${this.sidebar()}</nav>
         <div
           class="content"
+          @contextmenu=${(e: MouseEvent) => {
+            const path = e.composedPath() as HTMLElement[];
+            if (!path.some((t) => t.matches?.("[data-uri]"))) this.background(e);
+          }}
           @click=${(e: Event) => {
             const path = e.composedPath() as HTMLElement[];
             if (!path.some((t) => t.matches?.("[data-uri], button, video, audio, article, pre"))) {
@@ -755,6 +780,7 @@ export class BurrowApp extends LitElement {
         </div>
         ${this.split()}
       </div>
+      ${this.footer()}
       <div class="status" role="status">
         ${this.failed || `${this.items().length} items${chosen ? `, ${chosen} selected` : ""}`}
       </div>
@@ -765,4 +791,3 @@ export class BurrowApp extends LitElement {
     this.#resize.observe(this);
   }
 }
-customElements.define("burrow-app", BurrowApp);

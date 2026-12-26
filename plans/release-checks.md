@@ -9,3 +9,8 @@ Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
 - [ ] **Keys:** ⌘T, ⌘W, ⌘1-4 and ⌘I reach Burrow and are not taken by Croft.
 - [ ] **Open:** double-clicking a file opens it in another app.
 - [ ] **Finder tags, spike S5:** in Finder open `.worktree/m0-spikes/spikes/s2-s3-s5-macos/` in the Burrow repository folder. `tagged.txt` shows a Red tag and a `burrow-spike` tag.
+- [ ] **Big copy (AC-3):** copy about 5 GB to another disk; pause, resume, then cancel. No half file or `.burrow-part-…` is left.
+- [ ] **Undo (AC-4):** rename, move and Move to Trash each come back with ⌘Z. On Windows and Linux too.
+- [ ] **Name taken:** paste a file where its name exists; Replace, Keep both and Skip each do what they say.
+- [ ] **File keys:** ⌘C, ⌘X, ⌘V, ⌘Z, ⌘⌫ and F2 reach Burrow, and "Copy address" puts text on the clipboard.
+- [ ] **Closing during a copy:** close Burrow's tab while a large copy runs, reopen it, and see whether the copy finished.
