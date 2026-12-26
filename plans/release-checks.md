@@ -17,3 +17,6 @@ Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
 - [ ] **Search:** ⌘F, type part of a name from a deep folder; the file appears and "Show in folder" goes to it.
 - [ ] **Tags (AC-5):** tag a file in Burrow and see the tag and colour in Finder; tag one in Finder and see it in Burrow.
 - [ ] **Tag view:** click a tag: pictures and videos as a grid (a carousel in gallery view), other files under them.
+- [ ] **Archives (AC-6):** double-click a ZIP, a 7z and a RAR made by another app; they open like folders. Extract one file and check nothing else comes out; "Extract all" makes a folder beside the archive, and ⌘Z takes it away.
+- [ ] **Locked archive:** a password-protected ZIP or 7z asks for the password; a wrong one is refused and asked again.
+- [ ] **Big archive:** extract a large one and cancel half way: no folder and no `.burrow-part-…` is left.

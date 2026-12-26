@@ -20,3 +20,5 @@
 - Ruling (M2): the first release has no dragging of files onto folders and no system file clipboard (croft#311); cut, copy and paste work inside Burrow.
 - Ruling (M3): search covers the folders Croft has open, skips `node_modules`, `.git` and `target`, stops at a million names and shows 500 results.
 - Ruling (M3): on Windows and Linux tags are Burrow's own, so a copy carries none and a file moved outside Burrow loses its tag. Finder tags on macOS both ways.
+- Ruling (M4): entries inside an archive are not previewed or opened until extracted. This replaces the earlier ruling that previews work inside archives. Cost if wrong: extract one entry to a temporary file and preview that, later.
+- Ruling (M4): a RAR's UnRAR licence notice ships as `NOTICES.txt` in every package. Passwords are kept in memory only.

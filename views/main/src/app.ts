@@ -182,9 +182,13 @@ export class BurrowApp extends LitElement {
       });
     } catch (error) {
       listing = { error: message(error) };
+      this.unlisted(uri, error);
     }
     this.listings = new Map(this.listings).set(uri, listing);
   }
+
+  /** A folder that couldn't be listed; later features may offer a way in. */
+  protected unlisted(_uri: string, _error: unknown): void {}
 
   refresh(): void {
     for (const uri of this.folders()) void this.list(uri);
@@ -278,7 +282,7 @@ export class BurrowApp extends LitElement {
     this.selection = select(this.selection, order, item.uri, mode);
   }
 
-  private open(item: Item): void {
+  protected open(item: Item): void {
     if (item.kind === "file") {
       this.host
         .request("openers.open", { uri: item.uri })

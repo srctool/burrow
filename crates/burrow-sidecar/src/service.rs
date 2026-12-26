@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
+use burrow_core::archive;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
@@ -19,6 +20,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::archives::Archives;
 use crate::find::Find;
 use crate::jobs::Jobs;
 
@@ -46,6 +48,8 @@ pub const METHODS: &[&str] = &[
     "burrow.tag.create",
     "burrow.tag.set",
     "burrow.tag.edit",
+    "burrow.extract",
+    "burrow.unlock",
 ];
 
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
@@ -60,6 +64,7 @@ pub struct Service {
     journal: Arc<Mutex<Journal>>,
     tags: Arc<Mutex<Store>>,
     find: Find,
+    archives: Archives,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -166,6 +171,20 @@ struct EditTag {
 }
 
 #[derive(Deserialize)]
+struct ExtractParams {
+    uri: String,
+    #[serde(default)]
+    uris: Vec<String>,
+    into: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UnlockParams {
+    uri: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
 struct SessionParams {
     session: Value,
 }
@@ -229,8 +248,14 @@ impl Service {
 
     fn transfer(&self, what: Transfer, p: TransferParams) -> Result<Value> {
         let roots = self.roots();
-        let into = roots.resolve(&p.into)?;
+        let into = outside(roots.resolve(&p.into)?)?;
         let sources = entries(&roots, &p.sources)?;
+        if let Some(packed) = packed(&sources)? {
+            if what == Transfer::Move {
+                return Err(read_only());
+            }
+            return self.extract(packed, into);
+        }
         let verb = match what {
             Transfer::Copy => "Copying",
             Transfer::Move => "Moving",
@@ -238,6 +263,30 @@ impl Service {
         let id = self.jobs.start(
             title(verb, &sources),
             move |control, steps| transfer(what, &sources, &into, control, steps),
+            self.recorder(),
+        );
+        Ok(json!({ "job": id }))
+    }
+
+    /// Extracts in a job; refused here, before it starts, when a password is wanting.
+    fn extract(&self, (from, wanted): (PathBuf, Vec<String>), into: PathBuf) -> Result<Value> {
+        let listed = self.archives.entries(&from)?;
+        let password = self.archives.password(&from);
+        if password.is_none() && archive::needs_password(&listed, &wanted) {
+            return Err(archive::password_needed(&from));
+        }
+        let archives = self.archives.clone();
+        let id = self.jobs.start(
+            title("Extracting", std::slice::from_ref(&from)),
+            move |control, steps| {
+                archive::extract(&from, password.as_deref(), &wanted, &into, control, steps)
+                    .inspect_err(|e| {
+                        // A wrong one is asked for again.
+                        if e.code == "burrow-archive-open-password" {
+                            archives.forget(&from);
+                        }
+                    })
+            },
             self.recorder(),
         );
         Ok(json!({ "job": id }))
@@ -334,6 +383,10 @@ impl Service {
                 let p: ListParams = params(args)?;
                 let roots = self.roots();
                 let path = roots.resolve(&p.uri)?;
+                if let Some((from, inner)) = archive::split(&path) {
+                    let items = self.archives.list(&from, &inner, &p.uri, p.hidden)?;
+                    return Ok(json!({ "items": items }));
+                }
                 let items = list::folder(&roots, &path, p.hidden)?;
                 Ok(json!({ "items": self.tagged_items(&roots, items) }))
             }
@@ -384,7 +437,7 @@ impl Service {
             "burrow.move" => self.transfer(Transfer::Move, params(args)?),
             "burrow.trash" => {
                 let p: TrashParams = params(args)?;
-                let sources = entries(&self.roots(), &p.uris)?;
+                let sources = changeable(&self.roots(), &p.uris)?;
                 let id = self.jobs.start(
                     title("Trashing", &sources),
                     move |control, steps| discard_to_trash(&sources, control, steps),
@@ -395,7 +448,7 @@ impl Service {
             "burrow.rename" => {
                 let p: NameParams = params(args)?;
                 let roots = self.roots();
-                let from = roots.resolve_entry(&p.uri)?;
+                let from = outside_entry(roots.resolve_entry(&p.uri)?)?;
                 let to = from.with_file_name(entry_name(&p.name)?);
                 if to != from {
                     rename_new(&from, &to)?;
@@ -409,7 +462,7 @@ impl Service {
             "burrow.newFolder" => {
                 let p: NameParams = params(args)?;
                 let roots = self.roots();
-                let made = roots.resolve(&p.uri)?.join(entry_name(&p.name)?);
+                let made = outside(roots.resolve(&p.uri)?)?.join(entry_name(&p.name)?);
                 fs::create_dir(&made)
                     .map_err(|e| Error::io("burrow-files-newFolder-failed", &made, &e))?;
                 self.recorder()(vec![Step::created(made.clone())]);
@@ -453,7 +506,7 @@ impl Service {
             }
             "burrow.tag.set" => {
                 let p: SetTags = params(args)?;
-                let paths = entries(&self.roots(), &p.uris)?;
+                let paths = changeable(&self.roots(), &p.uris)?;
                 self.change_tags(|store| store.change(&paths, &p.add, &p.remove))
             }
             "burrow.tag.edit" => {
@@ -463,6 +516,46 @@ impl Service {
                     let new = p.new_name.as_deref().unwrap_or(&p.name);
                     store.retag(&p.name, (!p.delete).then_some((new, color)))
                 })
+            }
+            "burrow.extract" => {
+                let p: ExtractParams = params(args)?;
+                let roots = self.roots();
+                let path = roots.resolve(&p.uri)?;
+                let (from, inner) = archive::split(&path).ok_or_else(|| {
+                    Error::new(
+                        Kind::Invalid,
+                        "burrow-archive-extract-notArchive",
+                        "That is not an archive.",
+                    )
+                })?;
+                let wanted = match packed(&entries(&roots, &p.uris)?)? {
+                    Some((of, wanted)) if of == from => wanted,
+                    Some(_) => return Err(mixed()),
+                    None if !p.uris.is_empty() => return Err(mixed()),
+                    None if inner.is_empty() => Vec::new(),
+                    None => vec![inner],
+                };
+                let into = match &p.into {
+                    Some(into) => roots.resolve(into)?,
+                    // Beside the archive.
+                    None => from.parent().map(Path::to_owned).unwrap_or_default(),
+                };
+                if roots.uri_of(&into).is_none() {
+                    return Err(Error::new(
+                        Kind::Denied,
+                        "burrow-location-open-denied",
+                        "That is outside the folders Burrow may use.",
+                    ));
+                }
+                self.extract((from, wanted), outside(into)?)
+            }
+            "burrow.unlock" => {
+                let p: UnlockParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                if let Some((from, _)) = archive::split(&path) {
+                    self.archives.unlock(&from, p.password);
+                }
+                Ok(json!({}))
             }
             "burrow.undo" => self.step_back(false),
             "burrow.redo" => self.step_back(true),
@@ -526,6 +619,66 @@ pub(crate) fn save(store: &Store, file: Option<&Path>) {
 /// The entries behind the addresses, as themselves: a link is moved or trashed, not its target.
 fn entries(roots: &Roots, uris: &[String]) -> Result<Vec<PathBuf>> {
     uris.iter().map(|uri| roots.resolve_entry(uri)).collect()
+}
+
+fn read_only() -> Error {
+    Error::new(
+        Kind::Denied,
+        "burrow-archive-change-readOnly",
+        "What is inside an archive can't be changed. Extract it first.",
+    )
+}
+
+fn mixed() -> Error {
+    Error::new(
+        Kind::Invalid,
+        "burrow-archive-extract-mixed",
+        "Pick things from one archive at a time.",
+    )
+}
+
+/// A folder that things may be put in: not one inside an archive.
+fn outside(folder: PathBuf) -> Result<PathBuf> {
+    match archive::split(&folder) {
+        Some(_) => Err(read_only()),
+        None => Ok(folder),
+    }
+}
+
+/// An entry that may be changed. An archive itself may; what is inside it may not.
+fn outside_entry(path: PathBuf) -> Result<PathBuf> {
+    match archive::split(&path) {
+        Some((_, inner)) if !inner.is_empty() => Err(read_only()),
+        _ => Ok(path),
+    }
+}
+
+fn changeable(roots: &Roots, uris: &[String]) -> Result<Vec<PathBuf>> {
+    entries(roots, uris)?
+        .into_iter()
+        .map(outside_entry)
+        .collect()
+}
+
+/// The archive and the entries in it that `sources` are, when they are all inside one; `None`
+/// when none is inside an archive.
+fn packed(sources: &[PathBuf]) -> Result<Option<(PathBuf, Vec<String>)>> {
+    let mut found: Option<(PathBuf, Vec<String>)> = None;
+    let mut plain = false;
+    for source in sources {
+        match archive::split(source).filter(|(_, inner)| !inner.is_empty()) {
+            None => plain = true,
+            Some((from, inner)) => match &mut found {
+                None => found = Some((from, vec![inner])),
+                Some((of, wanted)) if *of == from => wanted.push(inner),
+                Some(_) => return Err(mixed()),
+            },
+        }
+    }
+    if plain && found.is_some() {
+        return Err(mixed());
+    }
+    Ok(found)
 }
 
 fn title(verb: &str, sources: &[PathBuf]) -> String {

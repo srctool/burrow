@@ -3,6 +3,7 @@
 
 //! Burrow's file work, free of the plugin API so it can be tested on temporary folders.
 
+pub mod archive;
 mod error;
 pub mod jobs;
 pub mod list;

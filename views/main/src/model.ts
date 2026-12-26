@@ -9,6 +9,8 @@ export interface Item {
   uri: string;
   name: string;
   kind: EntryKind;
+  /** Inside an archive. */
+  inside?: boolean;
   size: number;
   modified: number;
   hidden: boolean;
@@ -188,7 +190,12 @@ for (const [kind, list] of [
 }
 const TEXT_NAMES = new Set(["license", "readme", "makefile", "dockerfile", ".gitignore", ".env"]);
 
+/** What Burrow can show of an item: nothing of what is still inside an archive. */
 export function previewKind(item: Item): PreviewKind {
+  return item.inside ? "none" : kindByName(item);
+}
+
+export function kindByName(item: Item): PreviewKind {
   if (item.kind === "folder") return "none";
   const known = KINDS[extension(item.name)];
   return known ?? (TEXT_NAMES.has(item.name.toLowerCase()) ? "text" : "none");

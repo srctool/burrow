@@ -4,6 +4,7 @@
 //! Burrow's sidecar. A view calls a method by name (`sidecar.call`); this asks the host which
 //! folders are open, then runs the method on a blocking thread.
 
+mod archives;
 mod find;
 mod host;
 mod jobs;
