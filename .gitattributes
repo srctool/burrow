@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.sprout binary
+
+# Fixtures are bytes: never convert line endings.
+tests/fixtures/** binary
+crates/*/tests/fixtures/** binary
