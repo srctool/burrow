@@ -57,6 +57,9 @@ pub fn restore(item: &Trashed) -> Result<()> {
 pub fn trash(path: &Path) -> Result<Trashed> {
     use trash::os_limited;
 
+    // The Trash may spell the folder differently than we do (a Windows short name, a link),
+    // so both sides are compared as the folders they really are. Looked up before the delete.
+    let parent = path.parent().and_then(|p| p.canonicalize().ok());
     let before: Vec<_> = os_limited::list()
         .map_err(|e| failed(path, e))?
         .into_iter()
@@ -67,7 +70,11 @@ pub fn trash(path: &Path) -> Result<Trashed> {
     let made = os_limited::list()
         .map_err(|e| failed(path, e))?
         .into_iter()
-        .find(|i| i.original_path() == path && !before.contains(&i.id))
+        .find(|i| {
+            !before.contains(&i.id)
+                && Some(i.name.as_os_str()) == path.file_name()
+                && i.original_parent.canonicalize().ok() == parent
+        })
         .ok_or_else(|| {
             failed(
                 path,
@@ -93,4 +100,23 @@ pub fn restore(item: &Trashed) -> Result<()> {
         .find(|i| Path::new(&i.id) == item.at)
         .ok_or_else(|| failed(&item.original, "it is no longer in the Trash"))?;
     os_limited::restore_all([found]).map_err(|e| failed(&item.original, e))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// Runs on all three systems in CI (AC-4).
+    #[test]
+    fn ac4_what_goes_to_the_trash_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("trashed by a test.txt");
+        std::fs::write(&file, "kept").unwrap();
+        let item = trash(&file).unwrap();
+        assert!(!file.exists());
+        restore(&item).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
+    }
 }
