@@ -178,7 +178,7 @@ export class BurrowFiles extends BurrowApp {
     }
   }
 
-  private targets(): Item[] {
+  protected targets(): Item[] {
     const chosen = this.selected();
     const focus = this.focused();
     return chosen.length ? chosen : focus ? [focus] : [];

@@ -8,6 +8,8 @@ pub mod jobs;
 pub mod list;
 pub mod location;
 pub mod ops;
+pub mod search;
+pub mod tags;
 pub mod trash;
 pub mod undo;
 

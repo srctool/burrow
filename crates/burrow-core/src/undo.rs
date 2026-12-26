@@ -122,6 +122,9 @@ impl Step {
 pub struct Journal {
     undo: Vec<Vec<Step>>,
     redo: Vec<Vec<Step>>,
+    /// Moves made by undo and redo that no one has followed yet.
+    #[serde(skip)]
+    moved: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Journal {
@@ -141,18 +144,24 @@ impl Journal {
         (!self.undo.is_empty(), !self.redo.is_empty())
     }
 
+    /// What undo and redo have moved since the last call, as (from, to).
+    pub fn take_moves(&mut self) -> Vec<(PathBuf, PathBuf)> {
+        std::mem::take(&mut self.moved)
+    }
+
     /// Takes back the newest action. `allowed` says whether a path is still Burrow's to touch.
     pub fn undo(&mut self, allowed: impl Fn(&Path) -> bool) -> Result<bool> {
-        Self::apply(&mut self.undo, &mut self.redo, allowed)
+        Self::apply(&mut self.undo, &mut self.redo, &mut self.moved, allowed)
     }
 
     pub fn redo(&mut self, allowed: impl Fn(&Path) -> bool) -> Result<bool> {
-        Self::apply(&mut self.redo, &mut self.undo, allowed)
+        Self::apply(&mut self.redo, &mut self.undo, &mut self.moved, allowed)
     }
 
     fn apply(
         from: &mut Vec<Vec<Step>>,
         to: &mut Vec<Vec<Step>>,
+        moved: &mut Vec<(PathBuf, PathBuf)>,
         allowed: impl Fn(&Path) -> bool,
     ) -> Result<bool> {
         let Some(steps) = from.last() else {
@@ -175,7 +184,12 @@ impl Journal {
         let mut failed = None;
         while let Some(step) = steps.pop() {
             match step.check().and_then(|()| step.clone().revert()) {
-                Ok(back) => reverted.push(back),
+                Ok(back) => {
+                    if let Step::Moved { from, to } = &back {
+                        moved.push((from.clone(), to.clone()));
+                    }
+                    reverted.push(back);
+                }
                 Err(error) => {
                     steps.push(step);
                     failed = Some(error);

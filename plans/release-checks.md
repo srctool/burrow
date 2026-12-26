@@ -14,3 +14,6 @@ Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
 - [ ] **Name taken:** paste a file where its name exists; Replace, Keep both and Skip each do what they say.
 - [ ] **File keys:** ⌘C, ⌘X, ⌘V, ⌘Z, ⌘⌫ and F2 reach Burrow, and "Copy address" puts text on the clipboard.
 - [ ] **Closing during a copy:** close Burrow's tab while a large copy runs, reopen it, and see whether the copy finished.
+- [ ] **Search:** ⌘F, type part of a name from a deep folder; the file appears and "Show in folder" goes to it.
+- [ ] **Tags (AC-5):** tag a file in Burrow and see the tag and colour in Finder; tag one in Finder and see it in Burrow.
+- [ ] **Tag view:** click a tag: pictures and videos as a grid (a carousel in gallery view), other files under them.
