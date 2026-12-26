@@ -1,0 +1,38 @@
+# Licence and source checks for Rust dependencies (`cargo deny check`), run in CI.
+# Allowed licences: AGENTS.md §6 (Apache-2.0, MIT, BSD, ISC, MPL-2.0).
+
+[graph]
+all-features = true
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0"]
+confidence-threshold = 0.9
+# The list is the policy, not an inventory: a licence nobody uses yet is fine.
+unused-allowed-license = "allow"
+# Unicode-3.0 covers the Unicode data tables in `unicode-ident`, which every proc-macro needs
+# (through `thiserror`, required by AGENTS.md §6). It's a permissive notice-only licence; the
+# exception is for this crate only. Ledger Ruling, 2026-12-06.
+# `unicode-normalization` carries the same licence for its NFC tables (natural sort, FR-3).
+exceptions = [
+    { crate = "unicode-ident", allow = ["Unicode-3.0"] },
+    { crate = "unicode-normalization", allow = ["Unicode-3.0"] },
+    # Comes with Bale's archive engine: the permissive, notice-only bzip2 licence.
+    { crate = "libbz2-rs-sys", allow = ["bzip2-1.0.6"] },
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# Croft publishes plugin API v0 by git tag, not on crates.io, until 1.0.
+# Bale's archive engine is taken by commit from its repository.
+# cargo-deny cannot see the UnRAR licence inside `unrar_sys`: see NOTICES.txt.
+allow-git = ["https://github.com/srctool/croft", "https://github.com/srctool/bale"]
+

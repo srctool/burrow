@@ -1,0 +1,24 @@
+# Progress
+
+- 2026-12-25 M0 approved. macOS spike runs done (`M0-results.md`). Repository and board approved by Wiki.
+
+## Rulings
+
+- Ruling: spikes are one task and one pull request — there was no remote when they were written — cost if wrong: one PR covers eight spikes.
+- 2026-12-25 PR #10 green on macOS, Windows and Linux; results in `M0-results.md`.
+- 2026-12-26 Wiki approved: squash-merge PR #10 into `milestone/m0`; later task PRs squash-merge into their milestone branch when CI is green. `develop`, `main` and releases still need Wiki's yes.
+
+## First release on autopilot (Wiki, 2026-12-26)
+
+- Approved until the first GitHub release: task PRs, milestones into `develop`, `develop` into `main`, tag, publish. Croft needs are approved and Croft builds them first.
+- Ruling: the first release is `v0.1.0`, a pre-release with M1-M4 (the v1 bar). M5 and 1.0 follow Wiki's hand checks.
+- Ruling: Burrow does not wait for field modes (croft#289). It works on the folders Croft has open; a general field's folders are projects too. Filed croft#309, #310, #311, #312.
+- Ruling: M0 spike code leaves the tree at M1; it stays in `milestone/m0`'s history. Wiki's `tagged.txt` stays in `.worktree/m0-spikes`.
+- Ruling: the grid is Burrow's own on Bloom's virtualizer, not a copy of `gallery.ts`, which is tied to Bloom's protocol and stores. Cost if wrong: swap in Bloom's grid for tag media later.
+- Ruling: previews read bytes through the sidecar (`burrow.read`), so they also work inside archives; images, video and audio use Croft's stream and image cache.
+- Ruling: M5 is not part of this release, so nothing has been seen in a real Croft window; `tests/dev-host.mjs` stands in during development.
+- Ruling (M2): the first release has no dragging of files onto folders and no system file clipboard (croft#311); cut, copy and paste work inside Burrow.
+- Ruling (M3): search covers the folders Croft has open, skips `node_modules`, `.git` and `target`, stops at a million names and shows 500 results.
+- Ruling (M3): on Windows and Linux tags are Burrow's own, so a copy carries none and a file moved outside Burrow loses its tag. Finder tags on macOS both ways.
+- Ruling (M4): entries inside an archive are not previewed or opened until extracted. This replaces the earlier ruling that previews work inside archives. Cost if wrong: extract one entry to a temporary file and preview that, later.
+- Ruling (M4): a RAR's UnRAR licence notice ships as `NOTICES.txt` in every package. Passwords are kept in memory only.

@@ -1,0 +1,29 @@
+[package]
+name = "burrow-sidecar"
+description = "Burrow's sidecar: JSON-RPC over stdio, wiring burrow-core to the plugin API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+burrow-core = { path = "../burrow-core" }
+# File bytes for previews travel as text in a JSON reply (MIT OR Apache-2.0).
+base64 = "0.22"
+# Plugin API, by git tag: Croft doesn't publish to crates.io before 1.0 (Apache-2.0).
+croft-protocol = { git = "https://github.com/srctool/croft", tag = "v0.8.1" }
+srctool-sprout = { git = "https://github.com/srctool/croft", tag = "v0.8.1" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# The SDK is async; file work runs on blocking threads (MIT).
+tokio = { version = "1.54", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+# Tests make an archive with the engine that reads it.
+bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
