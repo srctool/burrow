@@ -112,3 +112,53 @@ fn fr9_files_are_made_renamed_copied_and_undone_by_address() {
     service.handle("burrow.undo", json!({})).unwrap();
     assert!(dir.path().join("new").is_dir());
 }
+
+#[test]
+fn fr12_fr15_names_are_searched_and_tags_follow_a_rename_and_its_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(dir.path().join("sub/photo.jpg"), "p").unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    service.set_storage(store.path().to_owned());
+
+    let found = loop {
+        let answer = service
+            .handle("burrow.search", json!({ "query": "pho" }))
+            .unwrap();
+        if answer["indexing"] == false {
+            break answer;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(found["items"][0]["uri"], "croft://local/p1/sub/photo.jpg");
+
+    service
+        .handle(
+            "burrow.tag.set",
+            json!({ "uris": ["croft://local/p1/sub/photo.jpg"], "add": ["Trip"] }),
+        )
+        .unwrap();
+    service
+        .handle(
+            "burrow.rename",
+            json!({ "uri": "croft://local/p1/sub", "name": "holiday" }),
+        )
+        .unwrap();
+    let tagged = |service: &Service| {
+        service
+            .handle("burrow.tagged", json!({ "name": "Trip" }))
+            .unwrap()["items"][0]["uri"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(tagged(&service), "croft://local/p1/holiday/photo.jpg");
+    service.handle("burrow.undo", json!({})).unwrap();
+    assert_eq!(tagged(&service), "croft://local/p1/sub/photo.jpg");
+}
