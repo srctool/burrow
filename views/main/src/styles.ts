@@ -106,6 +106,51 @@ export const styles = css`
     display: flex;
     flex-direction: column;
   }
+  .panes {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .pane {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border: 2px solid transparent;
+  }
+  .pane + .pane {
+    border-left-color: var(--camo-color-border, GrayText);
+  }
+  .pane.on {
+    border-color: var(--camo-color-accent, Highlight);
+  }
+  .pane-name {
+    padding: 2px 10px;
+    font-size: 12px;
+    opacity: 0.7;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pane .row {
+    grid-template-columns: minmax(0, 1fr) 70px 50px 130px;
+  }
+  .pane .column .row {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  /* A narrow side keeps the name and size. */
+  @container (max-width: 420px) {
+    .pane .row {
+      grid-template-columns: minmax(0, 1fr) 70px;
+    }
+    .pane .row > :nth-child(n + 3) {
+      display: none;
+    }
+    .pane .column .row {
+      grid-template-columns: 18px minmax(0, 1fr);
+    }
+  }
   lit-virtualizer {
     flex: 1;
     min-height: 0;

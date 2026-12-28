@@ -21,6 +21,8 @@ import {
   NOTHING,
   newTab,
   openInTabs,
+  otherPane,
+  panelShown,
   parentOf,
   previewKind,
   restore,
@@ -28,8 +30,11 @@ import {
   select,
   sortedOnce,
   sortItems,
+  splitTab,
   stepped,
+  switchPane,
   tilesPerRow,
+  togglePanel,
 } from "./model.js";
 
 const ROOT = "croft://local/p1/";
@@ -188,4 +193,50 @@ test("NFR-1: a folder is sorted once for each order, not at every draw", () => {
   assert.equal(sortedOnce(items, { key: "name", down: false }), first);
   assert.equal(sortedOnce(items, { key: "name", down: true })[0]?.name, "b");
   assert.notEqual(sortedOnce([...items], { key: "name", down: false }), first);
+});
+
+test("FR-20: splitting shows the folder twice, and splitting again closes the other side", () => {
+  const tab = go(newTab(ROOT, "grid"), `${ROOT}a`);
+  const split = splitTab(tab);
+  assert.deepEqual(split.split, { other: newTab(`${ROOT}a`, "grid"), side: 0, panel: false });
+  assert.equal(split.uri, `${ROOT}a`);
+  assert.deepEqual(split.back, [ROOT]);
+  assert.deepEqual(splitTab(split), tab);
+});
+
+test("FR-20: each side keeps its own folder, history and view", () => {
+  const moved = go({ ...switchPane(splitTab(newTab(ROOT))), view: "grid" }, `${ROOT}b`);
+  assert.equal(moved.split?.side, 1);
+  assert.equal(moved.uri, `${ROOT}b`);
+  const back = switchPane(moved);
+  assert.equal(back.split?.side, 0);
+  assert.equal(back.uri, ROOT);
+  assert.equal(back.view, "list");
+  assert.deepEqual(back.back, []);
+  assert.deepEqual(otherPane(back), { uri: `${ROOT}b`, view: "grid", back: [ROOT], forward: [] });
+  assert.equal(switchPane(newTab(ROOT)).split, undefined);
+});
+
+test("FR-20: the preview panel starts hidden while split, and each tab remembers", () => {
+  const session = freshSession(ROOT);
+  const split = { ...session, tabs: [splitTab(newTab(ROOT))] };
+  assert.equal(panelShown(session), true);
+  assert.equal(panelShown(split), false);
+  const shown = togglePanel(split);
+  assert.equal(panelShown(shown), true);
+  assert.equal(shown.panel, true);
+  assert.equal(panelShown(togglePanel(togglePanel(session))), true);
+  assert.equal(panelShown(menuCommand(split, "burrow.togglePreview") ?? split), true);
+});
+
+test("FR-20: the app menu splits the tab, and a kept split comes back", () => {
+  const session = menuCommand(freshSession(ROOT), "burrow.split");
+  assert.ok(session?.tabs[0]?.split);
+  const kept = restore(JSON.parse(JSON.stringify(session)), [ROOT]);
+  assert.deepEqual(kept?.tabs[0]?.split, session.tabs[0].split);
+  const gone = {
+    ...session,
+    tabs: [{ ...newTab(ROOT), split: { other: newTab("croft://local/gone/"), side: 0 } }],
+  };
+  assert.equal(restore(gone, [ROOT])?.tabs[0]?.split, undefined);
 });

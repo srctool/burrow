@@ -28,11 +28,25 @@ export interface Sort {
   down: boolean;
 }
 
-export interface Tab {
+/** A folder on show, with its own history and view. */
+export interface Pane {
   uri: string;
   view: ViewKind;
   back: string[];
   forward: string[];
+}
+
+/** The tab's own fields are the active side's; this is the rest (FR-20). */
+export interface Split {
+  other: Pane;
+  /** Where the active side is: 0 left, 1 right. */
+  side: 0 | 1;
+  /** The preview panel, which starts hidden while split. */
+  panel: boolean;
+}
+
+export interface Tab extends Pane {
+  split?: Split;
 }
 
 export interface Session {
@@ -68,6 +82,37 @@ export function rootOf(uri: string, roots: readonly string[]): string | undefine
     .sort((a, b) => b.length - a.length)[0];
 }
 
+/** A second side on the same folder; splitting again closes the side that isn't active. */
+export function splitTab(tab: Tab): Tab {
+  const { split, ...alone } = tab;
+  if (split) return alone;
+  return { ...tab, split: { other: newTab(tab.uri, tab.view), side: 0, panel: false } };
+}
+
+/** The other side becomes the active one. */
+export function switchPane(tab: Tab): Tab {
+  if (!tab.split) return tab;
+  const { split, ...left } = tab;
+  const side = split.side === 0 ? 1 : 0;
+  return { ...split.other, split: { ...split, other: left, side } };
+}
+
+export function otherPane(tab: Tab): Pane | undefined {
+  return tab.split?.other;
+}
+
+export function panelShown(session: Session): boolean {
+  return session.tabs[session.active]?.split?.panel ?? session.panel;
+}
+
+export function togglePanel(session: Session): Session {
+  const tab = session.tabs[session.active];
+  if (!tab?.split) return { ...session, panel: !session.panel };
+  const split = { ...tab.split, panel: !tab.split.panel };
+  const tabs = session.tabs.map((t, i) => (i === session.active ? { ...tab, split } : t));
+  return { ...session, tabs };
+}
+
 /**
  * Each address in a tab of its own, the last one in front. Addresses outside the opened folders
  * are left out; `undefined` when none is inside one.
@@ -94,6 +139,7 @@ export const MENU_COMMANDS = [
   "burrow.newFolder",
   "burrow.toggleHidden",
   "burrow.togglePreview",
+  "burrow.split",
   "burrow.tags",
 ] as const;
 
@@ -137,7 +183,12 @@ export function menuCommand(session: Session, id: string): Session | undefined {
     case "burrow.toggleHidden":
       return { ...session, hidden: !session.hidden };
     case "burrow.togglePreview":
-      return { ...session, panel: !session.panel };
+      return togglePanel(session);
+    case "burrow.split": {
+      if (!tab) return undefined;
+      const tabs = session.tabs.map((t, i) => (i === session.active ? splitTab(tab) : t));
+      return { ...session, tabs };
+    }
     default:
       return undefined;
   }
@@ -159,9 +210,21 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
   const first = roots[0];
   if (first === undefined || typeof kept !== "object" || kept === null) return null;
   const from = kept as Partial<Session>;
-  const tabs = (Array.isArray(from.tabs) ? from.tabs : [])
-    .filter((tab) => typeof tab?.uri === "string" && rootOf(tab.uri, roots) !== undefined)
-    .map((tab) => newTab(tab.uri, VIEWS.includes(tab.view) ? tab.view : "list"));
+  const leads = (pane: Pane | undefined): pane is Pane =>
+    typeof pane?.uri === "string" && rootOf(pane.uri, roots) !== undefined;
+  const fresh = (pane: Pane) => newTab(pane.uri, VIEWS.includes(pane.view) ? pane.view : "list");
+  const tabs = (Array.isArray(from.tabs) ? from.tabs : []).filter(leads).map((tab: Tab): Tab => {
+    const split = tab.split;
+    if (!split || !leads(split.other)) return fresh(tab);
+    return {
+      ...fresh(tab),
+      split: {
+        other: fresh(split.other),
+        side: split.side === 1 ? 1 : 0,
+        panel: Boolean(split.panel),
+      },
+    };
+  });
   if (tabs.length === 0) return null;
   const base = freshSession(first);
   return {

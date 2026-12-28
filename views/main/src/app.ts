@@ -30,6 +30,7 @@ import {
   nameOf,
   newTab,
   openInTabs,
+  panelShown,
   parentOf,
   restore,
   rootOf,
@@ -40,10 +41,13 @@ import {
   select,
   sortedBy,
   sortedOnce,
+  splitTab,
   stepped,
+  switchPane,
   type Tab,
   TILE_SIZES,
   tilesPerRow,
+  togglePanel,
   VIEWS,
   type ViewKind,
 } from "./model.js";
@@ -58,6 +62,12 @@ interface Root {
 interface Listing {
   items?: Item[];
   error?: string;
+}
+
+/** A side that isn't active, while it is being drawn. */
+interface Drawing {
+  tab: Tab;
+  selection: Selection;
 }
 
 const VIEW_ICONS: Record<ViewKind, string> = { list: "☰", grid: "▦", columns: "▥", gallery: "▣" };
@@ -93,6 +103,9 @@ export class BurrowApp extends LitElement {
   #saving: ReturnType<typeof setTimeout> | undefined;
   #typed = "";
   #typedAt = 0;
+  #drawing: Drawing | undefined;
+  /** What is selected on the side that isn't active. */
+  #otherSelection: Selection = NOTHING;
   /** What each submenu was last told is picked. */
   #picked = new Map<string, string>();
   /** How wide the files' side is, for the grid. */
@@ -155,7 +168,7 @@ export class BurrowApp extends LitElement {
   private apply(made: Session | undefined): void {
     if (!made) return;
     const before = this.session;
-    if (made.active !== before?.active) this.selection = NOTHING;
+    if (made.active !== before?.active) this.forget();
     this.keep(made);
     if (made.hidden !== before?.hidden) this.refresh();
   }
@@ -182,7 +195,7 @@ export class BurrowApp extends LitElement {
   private openHanded(uris: string[]): boolean {
     const made = this.session && openInTabs(this.session, uris, this.rootUris());
     if (!made) return false;
-    this.selection = NOTHING;
+    this.forget();
     this.failed = "";
     this.keep(made);
     return true;
@@ -213,7 +226,44 @@ export class BurrowApp extends LitElement {
   }
 
   get tab(): Tab | undefined {
-    return this.session?.tabs[this.session.active];
+    return this.#drawing?.tab ?? this.session?.tabs[this.session.active];
+  }
+
+  /** What is selected on the side being drawn, or else on the active one. */
+  private marked(): Selection {
+    return this.#drawing?.selection ?? this.selection;
+  }
+
+  /** Whether the side being drawn is the one that isn't active. */
+  protected drawingOther(): boolean {
+    return this.#drawing !== undefined;
+  }
+
+  /** Runs `draw` as if the given side were the active one, so a view draws either of them. */
+  private as<T>(drawing: Drawing | undefined, draw: () => T): T {
+    const before = this.#drawing;
+    this.#drawing = drawing;
+    try {
+      return draw();
+    } finally {
+      this.#drawing = before;
+    }
+  }
+
+  /** Keeps the side for a list that draws its rows later. */
+  private bound<A, T>(draw: (arg: A) => T): (arg: A) => T {
+    const drawing = this.#drawing;
+    return (arg) => this.as(drawing, () => draw(arg));
+  }
+
+  private otherSide(): Drawing | undefined {
+    const split = this.tab?.split;
+    return split && { tab: split.other, selection: this.#otherSelection };
+  }
+
+  private forget(): void {
+    this.selection = NOTHING;
+    this.#otherSelection = NOTHING;
   }
 
   /** The folders on screen: the tab's, and in columns every folder above it too. */
@@ -233,9 +283,15 @@ export class BurrowApp extends LitElement {
     return this.roots?.find((r) => r.uri === found);
   }
 
+  /** The folders on screen on both sides. */
+  private onScreen(): Set<string> {
+    const other = this.otherSide();
+    return new Set([...this.folders(), ...(other ? this.as(other, () => this.folders()) : [])]);
+  }
+
   /** Lists and watches what is on screen, and drops what is not. */
   protected show(): void {
-    const wanted = new Set(this.folders());
+    const wanted = this.onScreen();
     for (const [uri, stop] of this.#watches) {
       if (!wanted.has(uri)) {
         stop();
@@ -270,7 +326,7 @@ export class BurrowApp extends LitElement {
   protected unlisted(_uri: string, _error: unknown): void {}
 
   refresh(): void {
-    for (const uri of this.folders()) void this.list(uri);
+    for (const uri of this.onScreen()) void this.list(uri);
   }
 
   /** Keeps a change to the session, and saves it shortly after. */
@@ -326,21 +382,38 @@ export class BurrowApp extends LitElement {
 
   private activate(index: number): void {
     if (!this.session || index === this.session.active) return;
-    this.selection = NOTHING;
+    this.forget();
     this.keep({ ...this.session, active: index });
   }
 
   private addTab(uri = this.tab?.uri): void {
     if (!this.session || !uri) return;
-    this.selection = NOTHING;
+    this.forget();
     const tabs = [...this.session.tabs, newTab(uri, this.tab?.view)];
     this.keep({ ...this.session, tabs, active: tabs.length - 1 });
   }
 
   private removeTab(index: number): void {
     if (!this.session) return;
-    this.selection = NOTHING;
+    this.forget();
     this.keep(closeTab(this.session, index));
+  }
+
+  private toggleSplit(): void {
+    const tab = this.tab;
+    if (!tab) return;
+    this.#otherSelection = NOTHING;
+    this.change(splitTab(tab));
+  }
+
+  /** Makes the given side the active one; the toolbar, keys and preview follow it. */
+  private activateSide(side: number): void {
+    const session = this.session;
+    const tab = this.tab;
+    if (!session || !tab?.split || tab.split.side === side) return;
+    [this.selection, this.#otherSelection] = [this.#otherSelection, this.selection];
+    const tabs = session.tabs.map((t, i) => (i === session.active ? switchPane(tab) : t));
+    this.keep({ ...session, tabs });
   }
 
   items(uri = this.tab?.uri): Item[] {
@@ -350,11 +423,13 @@ export class BurrowApp extends LitElement {
 
   /** The item keys act on. */
   focused(): Item | undefined {
-    return this.items().find((i) => i.uri === this.selection.focus);
+    const { focus } = this.marked();
+    return this.items().find((i) => i.uri === focus);
   }
 
   selected(): Item[] {
-    return this.items().filter((i) => this.selection.uris.has(i.uri));
+    const { uris } = this.marked();
+    return this.items().filter((i) => uris.has(i.uri));
   }
 
   private pick(item: Item, event?: MouseEvent): void {
@@ -394,11 +469,12 @@ export class BurrowApp extends LitElement {
       ? { uris: new Set([...this.selection.uris, next]), focus: next }
       : select(this.selection, order, next, "one");
     void this.updateComplete.then(() => {
-      const list = this.renderRoot.querySelector("lit-virtualizer");
+      const side = this.renderRoot.querySelector(".pane.on") ?? this.renderRoot;
+      const list = side.querySelector("lit-virtualizer");
       const at = order.indexOf(next);
       const row = this.tab?.view === "grid" ? Math.floor(at / this.perRow) : at;
       list?.element(row)?.scrollIntoView({ block: "nearest" });
-      this.renderRoot
+      side
         .querySelector(`[data-uri="${CSS.escape(next)}"]`)
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
@@ -424,6 +500,7 @@ export class BurrowApp extends LitElement {
       return true;
     };
     if (mod) {
+      if (event.key === "\\") return done(this.toggleSplit());
       const view = VIEWS[Number(event.key) - 1];
       if (view) return done(this.change({ ...tab, view }));
       switch (event.key.toLowerCase()) {
@@ -432,7 +509,7 @@ export class BurrowApp extends LitElement {
         case "w":
           return done(this.removeTab(session.active));
         case "i":
-          return done(this.keep({ ...session, panel: !session.panel }));
+          return done(this.keep(togglePanel(session)));
         case "[":
           return done(this.change(goBack(tab)));
         case "]":
@@ -452,6 +529,9 @@ export class BurrowApp extends LitElement {
     // A focused button or link keeps its own Space and Enter.
     const pressing = target?.matches?.("button, a") && !target.closest("[data-uri]");
     if (pressing && (event.key === " " || event.key === "Enter")) return false;
+    if (event.key === "Tab" && tab.split && !target?.matches?.("button, a, [tabindex]")) {
+      return done(this.activateSide(tab.split.side === 0 ? 1 : 0));
+    }
     const item = this.focused();
     switch (event.key) {
       case " ":
@@ -583,10 +663,18 @@ export class BurrowApp extends LitElement {
         .*
       </button>
       <button
+        aria-label="Split"
+        title="Split (⌘/Ctrl+\\)"
+        aria-pressed=${tab.split !== undefined}
+        @click=${() => this.toggleSplit()}
+      >
+        ◫
+      </button>
+      <button
         aria-label="Preview panel"
         title="Preview panel (⌘/Ctrl+I)"
-        aria-pressed=${session.panel}
-        @click=${() => this.keep({ ...session, panel: !session.panel })}
+        aria-pressed=${panelShown(session)}
+        @click=${() => this.keep(togglePanel(session))}
       >
         ◧
       </button>
@@ -629,7 +717,7 @@ export class BurrowApp extends LitElement {
 
   protected row(item: Item, extra = "") {
     const on = this.on(item);
-    const chosen = this.selection.uris.has(item.uri);
+    const chosen = this.marked().uris.has(item.uri);
     return html`<div
       class="row ${chosen ? "selected" : extra}"
       role="option"
@@ -649,7 +737,7 @@ export class BurrowApp extends LitElement {
   /** A row of the deepest column: the name alone, with every gesture a list row has. */
   private entry(item: Item) {
     const on = this.on(item);
-    const chosen = this.selection.uris.has(item.uri);
+    const chosen = this.marked().uris.has(item.uri);
     return html`<div
       class="row ${chosen ? "selected" : ""}"
       role="option"
@@ -670,7 +758,7 @@ export class BurrowApp extends LitElement {
 
   protected tile(item: Item) {
     const on = this.on(item);
-    const chosen = this.selection.uris.has(item.uri);
+    const chosen = this.marked().uris.has(item.uri);
     return html`<div
       class="tile ${chosen ? "selected" : ""}"
       role="option"
@@ -711,7 +799,7 @@ export class BurrowApp extends LitElement {
         role="listbox"
         aria-multiselectable="true"
         .items=${items}
-        .renderItem=${(item: Item) => this.row(item)}
+        .renderItem=${this.bound((item: Item) => this.row(item))}
       ></lit-virtualizer>`;
   }
 
@@ -728,14 +816,16 @@ export class BurrowApp extends LitElement {
       aria-multiselectable="true"
       style=${styleMap({ "--thumb": `${size}px`, "--tile": `${size + 16}px` })}
       .items=${rows}
-      .renderItem=${(row: Item[]) =>
-        html`<div class="tiles">
-          ${repeat(
-            row,
-            (i) => i.uri,
-            (i) => this.tile(i),
-          )}
-        </div>`}
+      .renderItem=${this.bound(
+        (row: Item[]) =>
+          html`<div class="tiles">
+            ${repeat(
+              row,
+              (i) => i.uri,
+              this.bound((i: Item) => this.tile(i)),
+            )}
+          </div>`,
+      )}
     ></lit-virtualizer>`;
   }
 
@@ -774,7 +864,7 @@ export class BurrowApp extends LitElement {
         .host=${this.host}
         .item=${shown}
         .details=${false}
-        .idle=${this.quick}
+        .idle=${this.quick || this.drawingOther()}
       ></burrow-preview>
       <lit-virtualizer
         class="strip"
@@ -783,7 +873,7 @@ export class BurrowApp extends LitElement {
         role="listbox"
         .layout=${{ direction: "horizontal" }}
         .items=${items}
-        .renderItem=${(i: Item) => this.tile(i)}
+        .renderItem=${this.bound((i: Item) => this.tile(i))}
       ></lit-virtualizer>
     </div>`;
   }
@@ -807,9 +897,39 @@ export class BurrowApp extends LitElement {
     return this.listView(items);
   }
 
-  private split() {
+  /** The folder on show, or the tab's two sides. */
+  private panes(): unknown {
+    const split = this.tab?.split;
+    if (!split) return this.body();
+    const other = this.otherSide();
+    return html`<div class="panes">
+      ${[0, 1].map((side) => {
+        const active = side === split.side;
+        return html`<section
+          class="pane ${active ? "on" : ""}"
+          aria-label="${side ? "Right" : "Left"} side"
+          aria-current=${active}
+          @pointerdown=${() => this.activateSide(side)}
+        >
+          ${this.as(active ? undefined : other, () => html`${this.paneHead()}${this.body()}`)}
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  /** Which folder a side shows; the path bar above is the active side's. */
+  private paneHead() {
+    const tab = this.tab;
+    if (!tab) return nothing;
+    const root = this.rootFor(tab.uri);
+    return html`<div class="pane-name" title=${tab.uri}>
+      ${root?.uri === tab.uri ? root.name : nameOf(tab.uri)}
+    </div>`;
+  }
+
+  private previewPanel() {
     const session = this.session;
-    if (!session?.panel) return nothing;
+    if (!session || !panelShown(session)) return nothing;
     const size = (width: number) => this.keep({ ...session, panelWidth: clampPanel(width) });
     return html`<div
         class="split"
@@ -903,9 +1023,9 @@ export class BurrowApp extends LitElement {
             }
           }}
         >
-          ${this.body()}
+          ${this.panes()}
         </div>
-        ${this.split()}
+        ${this.previewPanel()}
       </div>
       ${this.footer()}
       <div class="status" role="status">
