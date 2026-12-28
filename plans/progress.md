@@ -34,3 +34,6 @@
 - M5-3 (#41): Burrow's menu has New Tab, New Folder, View, Sort By, Show Hidden Files, Show Preview and Tags. Seen in the development host, not yet in Croft.
 - Ruling (M5-3): View and Sort By are switchers, the only submenus Croft gives a sprout. Picking the current sort again turns it around. Cost if wrong: list them as plain commands.
 - Ruling (M5-3): no keybindings on the menu commands, so no key runs twice; the menu shows none. Croft 0.9.0 also shows no check beside the two Show items.
+- M5-4 (#42): the name index is saved after a walk and answers the next run at once; while the view watches the opened folders, new, removed and renamed names are taken in without walking again. Not yet tried in real Croft.
+- Ruling (M5-4): the view watches with Croft's recursive `fs.watch` and passes changes to the sidecar, which Croft's notices don't reach. No file-watching library (`notify` is CC0, outside the licence list). If a folder can't be watched, the index ages after 30 s as before.
+- To add to the vault's 03 Protocol: `burrow.watching {}`, `burrow.changed { uris }`, `burrow.rescan {}`.

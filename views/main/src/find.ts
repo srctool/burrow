@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 
-/** Finding things: name search across the opened folders, and tags. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-
 import { BurrowFiles, type Entry } from "./files.js";
 import { message } from "./host.js";
+/** Finding things: name search across the opened folders, and tags. */
+import { followRoots } from "./indexing.js";
 import { type Item, isMedia, parentOf, sortItems } from "./model.js";
 
 interface Tag {
@@ -122,6 +122,8 @@ export class BurrowFind extends BurrowFiles {
 
   protected override async start(): Promise<void> {
     await super.start();
+    // Watched before the first walk, so nothing falls between the two.
+    await followRoots(this.host, this.rootUris()).catch(() => {});
     await this.loadTags();
   }
 
