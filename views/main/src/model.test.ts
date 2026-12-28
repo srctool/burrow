@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  clampTile,
   closeTab,
   crumbs,
   formatSize,
@@ -27,6 +28,7 @@ import {
   select,
   sortItems,
   stepped,
+  tilesPerRow,
 } from "./model.js";
 
 const ROOT = "croft://local/p1/";
@@ -150,4 +152,20 @@ test("ADR-51: every command and switcher in the manifest is one Burrow answers",
     ids("switchers"),
     SWITCHERS.map((s) => s.id),
   );
+});
+
+test("U3: the grid's thumbnail size is kept, within bounds", () => {
+  const session = freshSession(ROOT);
+  assert.equal(session.tile, 96);
+  assert.equal(restore({ ...session, tile: 160 }, [ROOT])?.tile, 160);
+  assert.equal(restore({ ...session, tile: 9000 }, [ROOT])?.tile, 256);
+  assert.equal(restore({ ...session, tile: undefined }, [ROOT])?.tile, 96);
+  assert.equal(clampTile(10), 64);
+});
+
+test("U3: bigger thumbnails mean fewer in a row, and always at least one", () => {
+  // A tile is its thumbnail plus 16, with 8 between and 8 at each side.
+  assert.equal(tilesPerRow(1000, 96), 8);
+  assert.equal(tilesPerRow(1000, 256), 3);
+  assert.equal(tilesPerRow(50, 256), 1);
 });

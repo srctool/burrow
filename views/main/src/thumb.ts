@@ -17,20 +17,27 @@ export function icon(item: Item): string {
 }
 
 export class BurrowThumb extends LitElement {
-  static override properties = { item: { attribute: false }, url: { state: true } };
+  static override properties = {
+    item: { attribute: false },
+    large: { attribute: false },
+    url: { state: true },
+  };
 
   declare item: Item;
+  /** Drawn large enough that the small picture would not fill it. */
+  declare large: boolean;
   declare host: Host;
   declare private url: string | undefined;
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (!changed.has("item")) return;
+    if (!changed.has("item") && !changed.has("large")) return;
     const item = this.item;
     const before = changed.get("item") as Item | undefined;
-    if (before?.uri === item.uri && before.modified === item.modified) return;
-    this.url = undefined;
+    const same = before?.uri === item.uri && before.modified === item.modified;
+    if (same && !changed.has("large")) return;
+    if (!changed.has("large")) this.url = undefined;
     if (previewKind(item) !== "image") return;
-    void this.host.image(item.uri, "grid", item.modified).then((url) => {
+    void this.host.image(item.uri, this.large ? "carousel" : "grid", item.modified).then((url) => {
       // The virtualizer may have given this element another item by now.
       if (this.item.uri === item.uri) this.url = url;
     });

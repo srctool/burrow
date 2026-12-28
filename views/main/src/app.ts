@@ -8,10 +8,12 @@ import "./thumb.js";
 
 import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { styleMap } from "lit/directives/style-map.js";
 
 import { Host, message } from "./host.js";
 import {
   clampPanel,
+  clampTile,
   closeTab,
   crumbs,
   formatDate,
@@ -40,6 +42,8 @@ import {
   sortItems,
   stepped,
   type Tab,
+  TILE_SIZES,
+  tilesPerRow,
   VIEWS,
   type ViewKind,
 } from "./model.js";
@@ -56,7 +60,6 @@ interface Listing {
   error?: string;
 }
 
-const TILE = 120;
 const VIEW_ICONS: Record<ViewKind, string> = { list: "☰", grid: "▦", columns: "▥", gallery: "▣" };
 const COLUMNS: [SortKey, string][] = [
   ["name", "Name"],
@@ -92,8 +95,13 @@ export class BurrowApp extends LitElement {
   #typedAt = 0;
   /** What each submenu was last told is picked. */
   #picked = new Map<string, string>();
+  /** How wide the files' side is, for the grid. */
+  #width = 0;
+  #measured: Element | null = null;
   #resize = new ResizeObserver(([entry]) => {
-    if (entry) this.perRow = Math.max(1, Math.floor((entry.contentRect.width - 16) / TILE));
+    if (!entry) return;
+    this.#width = entry.contentRect.width;
+    this.fit();
   });
   #keys = (event: KeyboardEvent) => this.onKey(event);
 
@@ -133,6 +141,10 @@ export class BurrowApp extends LitElement {
       this.apply(this.session && menuSwitch(this.session, switcherId, itemId));
     });
     void ready.then(() => this.fillSwitchers());
+  }
+
+  private fit(): void {
+    if (this.#width) this.perRow = tilesPerRow(this.#width, this.session?.tile ?? 96);
   }
 
   /** Runs one of Burrow's menu commands; later features add theirs. */
@@ -193,6 +205,7 @@ export class BurrowApp extends LitElement {
       const uris = roots.map((r) => r.uri);
       const kept = await this.host.call<{ session: unknown }>("burrow.session.get");
       this.session = restore(kept.session, uris) ?? freshSession(first.uri);
+      this.fit();
       this.show();
     } catch (error) {
       this.failed = message(error);
@@ -263,6 +276,7 @@ export class BurrowApp extends LitElement {
   /** Keeps a change to the session, and saves it shortly after. */
   protected keep(session: Session): void {
     this.session = session;
+    this.fit();
     this.tickSwitchers();
     this.show();
     clearTimeout(this.#saving);
@@ -529,6 +543,24 @@ export class BurrowApp extends LitElement {
             : nothing
         }
       </span>
+      ${
+        tab.view === "grid"
+          ? html`<input
+              type="range"
+              class="tile-size"
+              aria-label="Thumbnail size"
+              title="Thumbnail size"
+              min=${TILE_SIZES.min}
+              max=${TILE_SIZES.max}
+              step=${TILE_SIZES.step}
+              .value=${String(session.tile)}
+              @input=${(e: Event) => {
+                const tile = clampTile(Number((e.target as HTMLInputElement).value));
+                if (this.session) this.keep({ ...this.session, tile });
+              }}
+            />`
+          : nothing
+      }
       ${this.tools()}
       ${VIEWS.map(
         (view, i) => html`<button
@@ -650,7 +682,11 @@ export class BurrowApp extends LitElement {
       @dblclick=${on.open}
       @contextmenu=${on.menu}
     >
-      <burrow-thumb .host=${this.host} .item=${item}></burrow-thumb>
+      <burrow-thumb
+        .host=${this.host}
+        .item=${item}
+        .large=${this.tab?.view === "grid" && (this.session?.tile ?? 96) > 128}
+      ></burrow-thumb>
       <span>${item.name}</span>
       ${this.marks(item)}
     </div>`;
@@ -684,10 +720,13 @@ export class BurrowApp extends LitElement {
     for (let at = 0; at < items.length; at += this.perRow) {
       rows.push(items.slice(at, at + this.perRow));
     }
+    const size = this.session?.tile ?? 96;
     return html`<lit-virtualizer
+      class="grid"
       scroller
       role="listbox"
       aria-multiselectable="true"
+      style=${styleMap({ "--thumb": `${size}px`, "--tile": `${size + 16}px` })}
       .items=${rows}
       .renderItem=${(row: Item[]) =>
         html`<div class="tiles">
@@ -866,7 +905,12 @@ export class BurrowApp extends LitElement {
       ${this.quickLook()}${this.overlays()}`;
   }
 
-  protected override firstUpdated(): void {
-    this.#resize.observe(this);
+  /** The grid counts its tiles by its own width, not the window's. */
+  protected override updated(_changed: Map<PropertyKey, unknown>): void {
+    const grid = this.renderRoot.querySelector("lit-virtualizer.grid");
+    if (grid === this.#measured) return;
+    this.#resize.disconnect();
+    this.#measured = grid;
+    if (grid) this.#resize.observe(grid);
   }
 }
