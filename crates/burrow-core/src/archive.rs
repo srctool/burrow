@@ -341,6 +341,21 @@ mod tests {
     }
 
     #[test]
+    fn fr17_croft_offers_burrow_for_every_archive_ending_it_reads() {
+        let manifest = include_str!("../../../sprout.toml");
+        let opener = manifest
+            .split("[[contributes.openers]]")
+            .nth(1)
+            .expect("an opener in sprout.toml");
+        for end in ENDINGS {
+            assert!(
+                opener.contains(&format!("\"*{end}\"")),
+                "no pattern for {end}"
+            );
+        }
+    }
+
+    #[test]
     fn ac6_zip_and_7z_give_one_file_without_the_rest() {
         for (name, format) in [("p.zip", Format::Zip), ("p.7z", Format::SevenZ)] {
             let dir = tempfile::tempdir().unwrap();

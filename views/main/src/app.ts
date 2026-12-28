@@ -25,6 +25,7 @@ import {
   NOTHING,
   nameOf,
   newTab,
+  openInTabs,
   parentOf,
   restore,
   rootOf,
@@ -107,7 +108,22 @@ export class BurrowApp extends LitElement {
         if (name.startsWith("--camo-")) document.documentElement.style.setProperty(name, value);
       }
     });
-    void this.start();
+    const ready = this.start();
+    // Croft holds this until the view says it is up, so it is claimed before anything is awaited.
+    this.host.client.handle("openers.handle", async (params) => {
+      await ready;
+      return { handled: this.openHanded((params as { uris: string[] }).uris) };
+    });
+  }
+
+  /** Shows what Croft asked Burrow to open (its `contributes.openers`). */
+  private openHanded(uris: string[]): boolean {
+    const made = this.session && openInTabs(this.session, uris, this.rootUris());
+    if (!made) return false;
+    this.selection = NOTHING;
+    this.failed = "";
+    this.keep(made);
+    return true;
   }
 
   override disconnectedCallback(): void {

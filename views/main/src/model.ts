@@ -65,6 +65,26 @@ export function rootOf(uri: string, roots: readonly string[]): string | undefine
     .sort((a, b) => b.length - a.length)[0];
 }
 
+/**
+ * Each address in a tab of its own, the last one in front. Addresses outside the opened folders
+ * are left out; `undefined` when none is inside one.
+ */
+export function openInTabs(
+  session: Session,
+  uris: readonly string[],
+  roots: readonly string[],
+): Session | undefined {
+  const tabs = [...session.tabs];
+  let active: number | undefined;
+  for (const handed of uris) {
+    const uri = handed.split("?")[0] ?? handed;
+    if (rootOf(uri, roots) === undefined) continue;
+    const found = tabs.findIndex((tab) => tab.uri === uri);
+    active = found < 0 ? tabs.push(newTab(uri, session.tabs[session.active]?.view)) - 1 : found;
+  }
+  return active === undefined ? undefined : { ...session, tabs, active };
+}
+
 /** A kept session with the tabs that still lead somewhere; `null` when none does. */
 export function restore(kept: unknown, roots: readonly string[]): Session | null {
   const first = roots[0];

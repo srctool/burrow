@@ -27,5 +27,17 @@ area = "main"
 title = "Burrow"
 entry = "views/main/dist/index.html"
 
+# Archives open as folders when picked in Croft. Croft matches file names only, so this covers
+# the endings Burrow reads (`is_archive_name`); it cannot offer Burrow for a folder.
+[[contributes.openers]]
+id = "archives"
+part = "browse"
+view = "main"
+access = "read"
+patterns = [
+  "*.zip", "*.7z", "*.rar",
+  "*.tar", "*.tar.gz", "*.tgz", "*.tar.bz2", "*.tbz2", "*.tar.xz", "*.txz",
+]
+
 [workbench]
 layout = ["main:main"]

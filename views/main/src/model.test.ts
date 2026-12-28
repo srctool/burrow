@@ -15,6 +15,7 @@ import {
   moveTab,
   NOTHING,
   newTab,
+  openInTabs,
   parentOf,
   previewKind,
   restore,
@@ -85,4 +86,31 @@ test("FR-9 selection by click, toggle, range and arrows", () => {
   assert.deepEqual([...select(one, order, "b", "toggle").uris], []);
   assert.equal(stepped(order, "d", 1), "d");
   assert.equal(stepped(order, undefined, 1), "a");
+});
+
+test("FR-17: an archive Croft hands over opens in a new tab", () => {
+  const session = freshSession(ROOT);
+  const made = openInTabs(session, [`${ROOT}a.zip`, `${ROOT}b.7z`], [ROOT]);
+  assert.deepEqual(
+    made?.tabs.map((t) => t.uri),
+    [ROOT, `${ROOT}a.zip`, `${ROOT}b.7z`],
+  );
+  assert.equal(made?.active, 2);
+});
+
+test("FR-17: an archive that already has a tab is brought to the front", () => {
+  const first = openInTabs(freshSession(ROOT), [`${ROOT}a.zip`, `${ROOT}b.7z`], [ROOT]);
+  assert.ok(first);
+  const again = openInTabs(first, [`${ROOT}a.zip`], [ROOT]);
+  assert.equal(again?.tabs.length, 3);
+  assert.equal(again?.active, 1);
+});
+
+test("FR-17: an address outside the opened folders is not taken", () => {
+  assert.equal(openInTabs(freshSession(ROOT), ["croft://local/other/a.zip"], [ROOT]), undefined);
+});
+
+test("FR-17: the query on a handed address is left off", () => {
+  const made = openInTabs(freshSession(ROOT), [`${ROOT}a.zip?review=1`], [ROOT]);
+  assert.equal(made?.tabs[1]?.uri, `${ROOT}a.zip`);
 });

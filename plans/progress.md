@@ -28,3 +28,5 @@
 - Approved M5 and M6 with the picks in them, the Bloom additions, batch rename as a large dialog inside Burrow, and copying the Find Replace Rename code into Burrow under MPL-2.0.
 - Work that does not need Croft starts now. M6 is released only after 1.0. Sending to nearby devices is a later M7.
 - Task PRs squash-merge into their milestone branch on green CI. `develop`, `main`, releases and 1.0 need Wiki's own yes.
+- M5-2 (2026-12-28, #40): Burrow is offered for the archive endings it reads and opens each in a tab. Seen in the development host, not yet in a real Croft window.
+- Ruling (M5-2): no opener for folders. Croft picks openers by file name and does not yet call `contributes.systemActions` (checked at v0.9.0), so a folder can't be handed to Burrow. Cost if wrong: add the opener once Croft can.
