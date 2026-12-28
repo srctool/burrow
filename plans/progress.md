@@ -59,3 +59,8 @@
   - `Tab` moves focus as usual while a button or link has it.
   - A narrow side shows name and size only.
   - Checked in the development host: copy and move across with the conflict dialog, own view per side, close. Not tried in Croft (`F5`/`F6` on a Mac need `fn`).
+- M6-3 (#56): batch rename (FR-21). **Rename N items…** in the menu, or `F2` with several selected: find and replace or numbering in the order shown, with a preview.
+  - All or nothing; what is inside a folder is renamed before the folder; one undo takes the batch back.
+  - The batch is recorded in `rename.json` in Burrow's storage, and a half-done one is put back at the next start.
+  - New names and two-stage moves come from Wiki's Find Replace Rename, under MPL-2.0. Fixed on the way: names differing only in case, the crash between stages, numbering order, and a kept name counting as free.
+  - Checked in the development host: preview with a taken name, numbering, rename, undo. Not tried in Croft.
