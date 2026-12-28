@@ -39,5 +39,93 @@ patterns = [
   "*.tar", "*.tar.gz", "*.tgz", "*.tar.bz2", "*.tbz2", "*.tar.xz", "*.txz",
 ]
 
+# Burrow's part of Croft's app menu (ADR-51). No keybindings: the view takes its own keys.
+[[contributes.commands]]
+id = "burrow.newTab"
+part = "browse"
+title = "New Tab"
+
+[[contributes.commands]]
+id = "burrow.newFolder"
+part = "browse"
+title = "New Folder"
+
+[[contributes.commands]]
+id = "burrow.toggleHidden"
+part = "browse"
+title = "Show Hidden Files"
+
+[[contributes.commands]]
+id = "burrow.togglePreview"
+part = "browse"
+title = "Show Preview"
+
+[[contributes.commands]]
+id = "burrow.tags"
+part = "browse"
+title = "Tags…"
+
+# View and Sort By: switchers are the only submenus Croft gives a sprout.
+[[contributes.switchers]]
+id = "view"
+part = "browse"
+title = "View"
+
+[[contributes.switchers]]
+id = "sort"
+part = "browse"
+title = "Sort By"
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.newTab"
+group = "1-new"
+order = 1
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.newFolder"
+group = "1-new"
+order = 2
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+switcher = "view"
+group = "2-view"
+order = 1
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+switcher = "sort"
+group = "2-view"
+order = 2
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.toggleHidden"
+group = "3-show"
+order = 1
+toggle = true
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.togglePreview"
+group = "3-show"
+order = 2
+toggle = true
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.tags"
+group = "4-tags"
+order = 1
+
 [workbench]
 layout = ["main:main"]

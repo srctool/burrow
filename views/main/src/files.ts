@@ -227,6 +227,11 @@ export class BurrowFiles extends BurrowApp {
     };
   }
 
+  protected override command(id: string): void {
+    if (id === "burrow.newFolder") this.newFolder();
+    else super.command(id);
+  }
+
   private newFolder(into = this.tab?.uri): void {
     if (!into) return;
     this.asking = {
