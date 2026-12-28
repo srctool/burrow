@@ -87,6 +87,13 @@ test("FR-7 what previews as what", () => {
   assert.equal(formatSize(1_500_000), "1.5 MB");
 });
 
+test("FR-19 formats the webview lacks are still video and sound", () => {
+  for (const name of ["a.avi", "a.WMV", "a.m2ts", "a.mpg", "a.flv", "a.3gp"])
+    assert.equal(previewKind(item(name)), "video", name);
+  for (const name of ["a.wma", "a.aiff", "a.ape", "a.wv"])
+    assert.equal(previewKind(item(name)), "audio", name);
+});
+
 test("FR-9 selection by click, toggle, range and arrows", () => {
   const order = ["a", "b", "c", "d"];
   const one = select(NOTHING, order, "b", "one");

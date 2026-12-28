@@ -9,6 +9,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import MarkdownIt from "markdown-it";
 
 import { type Host, message } from "./host.js";
+import "./media/player.js";
 import { formatDate, formatSize, type Item, previewKind } from "./model.js";
 
 const TEXT_LIMIT = 1 << 20;
@@ -19,7 +20,8 @@ const markdown = new MarkdownIt({ html: false, linkify: true });
 
 type Shown =
   | { as: "wait" }
-  | { as: "image" | "video" | "audio"; url: string }
+  | { as: "image"; url: string }
+  | { as: "play" }
   | { as: "markdown" | "text"; text: string; cut: boolean }
   | { as: "pdf"; pages: number }
   | { as: "info"; why?: string };
@@ -29,6 +31,7 @@ export class BurrowPreview extends LitElement {
     item: { attribute: false },
     large: { type: Boolean },
     details: { type: Boolean },
+    idle: { type: Boolean },
     shown: { state: true },
   };
 
@@ -36,6 +39,8 @@ export class BurrowPreview extends LitElement {
   declare host: Host;
   declare large: boolean;
   declare details: boolean;
+  /** Video and sound are played by another preview. */
+  declare idle: boolean;
   declare private shown: Shown;
 
   #asked = 0;
@@ -45,6 +50,7 @@ export class BurrowPreview extends LitElement {
     super();
     this.large = false;
     this.details = true;
+    this.idle = false;
     this.shown = { as: "wait" };
   }
 
@@ -84,10 +90,8 @@ export class BurrowPreview extends LitElement {
           (await this.host.streamUrl(item.uri));
         return set(url ? { as: "image", url } : { as: "info" });
       }
-      if (kind === "video" || kind === "audio") {
-        const url = await this.host.streamUrl(item.uri);
-        return set(url ? { as: kind, url } : { as: "info" });
-      }
+      // The player asks for what it needs itself.
+      if (kind === "video" || kind === "audio") return set({ as: "play" });
       if (kind === "markdown" || kind === "text") {
         const got = await this.host.bytes(item.uri, TEXT_LIMIT);
         const text = new TextDecoder().decode(got.data);
@@ -170,10 +174,12 @@ export class BurrowPreview extends LitElement {
         return html`<p class="note">Loading…</p>`;
       case "image":
         return html`<img src=${shown.url} alt=${this.item?.name ?? ""} />`;
-      case "video":
-        return html`<video src=${shown.url} controls></video>`;
-      case "audio":
-        return html`<audio src=${shown.url} controls></audio>`;
+      case "play":
+        return html`<burrow-player
+          .host=${this.host}
+          .item=${this.item}
+          .idle=${this.idle}
+        ></burrow-player>`;
       case "text":
         return html`<pre tabindex="0">${shown.text}</pre>
           ${shown.cut ? html`<p class="note">Only the first 1 MB is shown.</p>` : nothing}`;
@@ -239,8 +245,7 @@ export class BurrowPreview extends LitElement {
       align-items: stretch;
       justify-content: center;
     }
-    img,
-    video {
+    img {
       max-width: 100%;
       max-height: 100%;
       min-height: 0;

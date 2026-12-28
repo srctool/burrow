@@ -47,3 +47,10 @@
   - NFR-3 (sidecar under 200 MB, views under 150 MB): sidecar 157 MB, 192 MB while a walk runs beside the saved index; views' script heap 23 MB.
   - Split RAR: a set of parts was refused at extraction as a decompression bomb, because only the first part was counted; fixed. Tested with a set the test writes.
   - **Not met, split 7z (`.7z.001`):** Bale's engine at the pinned commit reads one 7z file only, so FR-16 is missing split 7z. It needs a change in Bale; Burrow does not copy around it (BR-2).
+- M6-1 (#54): video and sound the webview can't play (FR-19), playback code copied from Bloom.
+  - Sidecar: `burrow.play {uri, caps, audioTrack?, subtitle?}`, `burrow.play.seek`, `burrow.play.tracks`, `burrow.play.stop`, `burrow.subtitles {uri, track}`; events `srctool.burrow.play.state`. For the vault's `03 - Protocol`.
+  - New permission: `process = ["ffmpeg", "ffprobe"]`.
+  - FFmpeg comes from `PATH` only. Bloom's download, setting and storage copy are not carried over.
+  - Only one conversion runs at a time, so the side panel and gallery wait while Quick Look plays.
+  - Checked in the development host with FFmpeg 9.1: AVI and WMA convert and play, a jump far ahead restarts FFmpeg and lands there, text subtitles show. The remux path is covered by tests only (Chrome plays MKV itself). Not tried in Croft.
+  - **Croft need:** programs are looked up on Croft's own `PATH`, and nothing extends it, so on macOS a Croft opened from the Dock is likely not to find a Homebrew FFmpeg (read from the code, not run).

@@ -25,5 +25,9 @@ tokio = { version = "1.54", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 tempfile = "3"
+# The tests play the host over an in-memory pipe (MIT OR Apache-2.0).
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio = { version = "1.54", features = ["io-util"] }
+tokio-util = { version = "0.7", features = ["codec"] }
 # Tests make an archive with the engine that reads it.
 bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }

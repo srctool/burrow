@@ -8,7 +8,12 @@ mod archives;
 mod find;
 mod host;
 mod jobs;
+mod play;
+mod playing;
+mod process;
+mod remux;
 pub mod service;
+mod transcode;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,7 +36,7 @@ pub fn sprout(dev: Option<PathBuf>) -> Sprout {
             call(service.clone(), dev.clone(), ctx, method, args)
         });
     }
-    sprout
+    playing::serve(sprout, service, dev)
 }
 
 async fn call(

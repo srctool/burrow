@@ -770,7 +770,12 @@ export class BurrowApp extends LitElement {
   protected galleryView(items: Item[]) {
     const shown = this.focused() ?? items[0];
     return html`<div class="gallery">
-      <burrow-preview .host=${this.host} .item=${shown} .details=${false}></burrow-preview>
+      <burrow-preview
+        .host=${this.host}
+        .item=${shown}
+        .details=${false}
+        .idle=${this.quick}
+      ></burrow-preview>
       <lit-virtualizer
         class="strip"
         scroller
@@ -830,7 +835,11 @@ export class BurrowApp extends LitElement {
         }}
       ></div>
       <aside style="width:${session.panelWidth}px" aria-label="Preview">
-        <burrow-preview .host=${this.host} .item=${this.focused()}></burrow-preview>
+        <burrow-preview
+          .host=${this.host}
+          .item=${this.focused()}
+          .idle=${this.quick || this.tab?.view === "gallery"}
+        ></burrow-preview>
       </aside>`;
   }
 

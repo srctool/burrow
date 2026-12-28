@@ -602,6 +602,19 @@ impl Service {
         }
     }
 
+    /// The regular file an address names.
+    pub(crate) fn file(&self, uri: &str) -> Result<PathBuf> {
+        let path = self.roots().resolve(uri)?;
+        if !fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
+            return Err(Error::new(
+                Kind::Invalid,
+                "burrow-play-notFile",
+                "Only a file can be played.",
+            ));
+        }
+        Ok(path)
+    }
+
     fn read(&self, p: ReadParams) -> Result<Value> {
         let path = self.roots().resolve(&p.uri)?;
         let fail = |e: std::io::Error| Error::io("burrow-preview-read-failed", &path, &e);

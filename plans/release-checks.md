@@ -23,3 +23,4 @@ Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
 
 - Scrolling a folder of 10,000 items is smooth (NFR-1).
 - A split RAR set made by a real tool opens and extracts (FR-16).
+- An MKV, an AVI and a WMA play in Croft, with seeking, audio tracks and subtitles (FR-19). On macOS, check with Croft opened from the Dock.

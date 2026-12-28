@@ -27,6 +27,58 @@ const sidecar = spawn(binary, [], {
 });
 
 const waiting = new Map();
+// FFmpeg and the streams it fills, as far as the player needs them.
+const runs = new Map();
+const streams = new Map();
+const listeners = new Set();
+const later = () => new Promise((done) => setTimeout(done, 20));
+async function host(method, params = {}) {
+  if (method === "storage.path") return { path: storage };
+  if (method === "process.spawn") {
+    if (params.command !== "ffmpeg" && params.command !== "ffprobe") throw new Error("not allowed");
+    const processId = `p${++next}`;
+    const child = spawn(params.command, params.args, { stdio: ["ignore", "pipe", "pipe"] });
+    const tell = (method, more) => send({ method, params: { processId, ...more } });
+    for (const stream of ["stdout", "stderr"])
+      child[stream].on("data", (data) =>
+        tell("process.output", { stream, encoding: "base64", data: data.toString("base64") }),
+      );
+    child.on("close", (code) => tell("process.exit", { code }));
+    child.on("error", () => tell("process.exit", { code: 1 }));
+    runs.set(processId, child);
+    return { processId };
+  }
+  if (method === "process.kill") runs.get(params.processId)?.kill("SIGKILL");
+  if (method === "streams.open") {
+    const streamId = `s${++next}`;
+    streams.set(streamId, { chunks: [], size: 0, done: false });
+    return { streamId };
+  }
+  if (method === "streams.write") {
+    const stream = streams.get(params.streamId);
+    if (!stream) throw new Error("no stream");
+    while (stream.size > 1 << 20 && !stream.done) await later();
+    const data = Buffer.from(params.data, "base64");
+    stream.chunks.push(data);
+    stream.size += data.length;
+  }
+  if (method === "streams.close") {
+    const stream = streams.get(params.streamId);
+    if (stream) stream.done = true;
+  }
+  if (method === "streams.read") {
+    const stream = streams.get(params.streamId);
+    if (!stream) return { data: "", done: true };
+    for (let i = 0; i < 50 && !stream.chunks.length && !stream.done; i++) await later();
+    const chunk = stream.chunks.shift() ?? Buffer.alloc(0);
+    stream.size -= chunk.length;
+    return { data: chunk.toString("base64"), done: stream.done && !stream.chunks.length };
+  }
+  if (method === "events.publish") {
+    for (const res of listeners) res.write(`data: ${JSON.stringify(params)}\n\n`);
+  }
+  return {};
+}
 let next = 0;
 let buffer = Buffer.alloc(0);
 function send(message) {
@@ -49,8 +101,10 @@ sidecar.stdout.on("data", (chunk) => {
     const message = JSON.parse(buffer.subarray(end + 4, end + 4 + length));
     buffer = buffer.subarray(end + 4 + length);
     if (message.method && message.id !== undefined) {
-      const result = message.method === "storage.path" ? { path: storage } : {};
-      send({ id: message.id, result });
+      host(message.method, message.params).then(
+        (result) => send({ id: message.id, result }),
+        (error) => send({ id: message.id, error: { code: -32001, message: String(error) } }),
+      );
     } else {
       waiting.get(message.id)?.(message);
       waiting.delete(message.id);
@@ -97,10 +151,16 @@ addEventListener("message", async (event) => {
   if (method === "fs.streamUrl") return post({ id, result: { url: file() } });
   if (method === "fs.imageUrl") return post({ id, result: { state: "ready", url: file() } });
   if (method === "fs.watch") return post({ id, result: { watchId: "w" + id } });
+  if (method === "streams.read") {
+    const got = await fetch("/read", { method: "POST", body: JSON.stringify(params) });
+    return post({ id, result: await got.json() });
+  }
   if (method !== "sidecar.call") { console.log("host", method, JSON.stringify(params)); return post({ id, result: {} }); }
   const answer = await (await fetch("/rpc", { method: "POST", body: JSON.stringify(params) })).json();
   post(answer.error ? { id, error: answer.error } : { id, result: answer.result });
-});`;
+});
+new EventSource("/events").onmessage = (e) =>
+  post({ method: "events.event", params: JSON.parse(e.data) });`;
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
@@ -112,12 +172,20 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": type, ...headers }).end(body);
   if (url.pathname === "/") return send("text/html", PAGE);
   if (url.pathname === "/host.js") return send("text/javascript", SCRIPT);
-  if (url.pathname === "/rpc" && req.method === "POST") {
+  if (url.pathname === "/events") {
+    res.writeHead(200, { "content-type": "text/event-stream" }).write("\n");
+    listeners.add(res);
+    return void req.on("close", () => listeners.delete(res));
+  }
+  if ((url.pathname === "/rpc" || url.pathname === "/read") && req.method === "POST") {
     if (req.headers.origin !== `http://${req.headers.host}`) return void res.writeHead(403).end();
     let body = "";
     for await (const chunk of req) body += chunk;
-    const { method, params } = JSON.parse(body);
-    return send("application/json", JSON.stringify(await request(method, params)));
+    const answer =
+      url.pathname === "/read"
+        ? await host("streams.read", JSON.parse(body))
+        : await request(JSON.parse(body).method, JSON.parse(body).params);
+    return send("application/json", JSON.stringify(answer));
   }
   const inside = (base, path) => {
     const full = resolve(base, `.${sep}${path}`);
