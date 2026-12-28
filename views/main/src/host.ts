@@ -8,12 +8,18 @@ type Listener = (params: unknown) => void;
 
 export class Host {
   readonly client = connectView();
+  #events = new Set<(topic: string, payload: unknown) => void>();
   #changed = new Set<Listener>();
   #rescans = new Set<Listener>();
   #images = new Map<string, Promise<string | undefined>>();
   #pending = new Map<string, (url: string | undefined) => void>();
 
   constructor() {
+    // The client keeps one handler for a method, so events are passed on from here.
+    this.client.onNotification("events.event", (params) => {
+      const event = params as { topic: string; payload?: unknown };
+      for (const listener of this.#events) listener(event.topic, event.payload);
+    });
     this.client.onNotification("fs.changed", (params) => {
       for (const listener of this.#changed) listener(params);
     });
@@ -37,11 +43,22 @@ export class Host {
 
   onTheme(apply: (tokens: Record<string, string>) => void): void {
     this.client.ready.then((init) => apply(init.theme ?? {}));
-    this.client.onNotification("events.event", (params) => {
-      const event = params as { topic: string; payload?: { tokens?: Record<string, string> } };
-      if (event.topic === "theme.changed" && event.payload?.tokens) apply(event.payload.tokens);
+    this.onEvent("theme.changed", (payload) => {
+      const tokens = (payload as { tokens?: Record<string, string> } | undefined)?.tokens;
+      if (tokens) apply(tokens);
     });
-    this.request("events.subscribe", { topic: "theme.changed" }).catch(() => {});
+  }
+
+  /** Listens to events of one topic; returns what stops it. */
+  onEvent(topic: string, heard: (payload: unknown) => void): () => void {
+    const listener = (given: string, payload: unknown) => {
+      if (given === topic) heard(payload);
+    };
+    this.#events.add(listener);
+    this.request("events.subscribe", { topic }).catch(() => {});
+    return () => {
+      this.#events.delete(listener);
+    };
   }
 
   /** Watches one folder; returns what stops it. */

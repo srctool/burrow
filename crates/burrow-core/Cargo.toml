@@ -14,6 +14,8 @@ workspace = true
 [dependencies]
 # Results go to the view as JSON (MIT OR Apache-2.0).
 serde = { version = "1.0", features = ["derive"] }
+# The reasons a file can't be played (MIT OR Apache-2.0).
+thiserror = "2"
 # Burrow's own records: undo and tags (MIT OR Apache-2.0).
 serde_json = "1.0"
 # Archives, with Bale's engine at a fixed commit (MPL-2.0; its RAR reader carries the UnRAR

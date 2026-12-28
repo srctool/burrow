@@ -289,8 +289,8 @@ export type PreviewKind = "image" | "video" | "audio" | "markdown" | "pdf" | "te
 const KINDS: Record<string, PreviewKind> = {};
 for (const [kind, list] of [
   ["image", "png jpg jpeg gif webp bmp svg avif ico heic heif tif tiff"],
-  ["video", "mp4 m4v webm mov mkv ogv"],
-  ["audio", "mp3 m4a aac wav ogg oga opus flac"],
+  ["video", "mp4 m4v webm mov mkv ogv avi wmv flv m2ts mts mpg mpeg 3gp vob"],
+  ["audio", "mp3 m4a aac wav ogg oga opus flac wma aif aiff ape wv"],
   ["markdown", "md markdown mdx"],
   ["pdf", "pdf"],
   [

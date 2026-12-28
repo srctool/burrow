@@ -109,6 +109,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
  "trash",
  "xattr",
 ]
@@ -121,11 +122,13 @@ dependencies = [
  "base64 0.22.1",
  "burrow-core",
  "croft-protocol",
+ "futures-util",
  "serde",
  "serde_json",
  "srctool-sprout",
  "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]

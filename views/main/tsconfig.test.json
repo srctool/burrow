@@ -12,6 +12,7 @@
     "src/indexing.ts",
     "src/indexing.test.ts",
     "src/passwords.ts",
-    "src/passwords.test.ts"
+    "src/passwords.test.ts",
+    "src/media/*.ts"
   ]
 }
