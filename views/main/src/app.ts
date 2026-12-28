@@ -97,6 +97,7 @@ export class BurrowApp extends LitElement {
     listings: { state: true },
     selection: { state: true },
     quick: { state: true },
+    full: { state: true },
     perRow: { state: true },
     failed: { state: true },
     trees: { state: true },
@@ -108,6 +109,8 @@ export class BurrowApp extends LitElement {
   declare private listings: Map<string, Listing>;
   declare private selection: Selection;
   declare private quick: boolean;
+  /** Quick Look fills the screen. */
+  declare private full: boolean;
   declare private perRow: number;
   declare private failed: string;
   /** The folders listed with their subfolders, and the sections that are closed. */
@@ -134,12 +137,14 @@ export class BurrowApp extends LitElement {
     this.fit();
   });
   #keys = (event: KeyboardEvent) => this.onKey(event);
+  #unheard: (() => void) | undefined;
 
   constructor() {
     super();
     this.listings = new Map();
     this.selection = NOTHING;
     this.quick = false;
+    this.full = false;
     this.perRow = 6;
     this.failed = "";
     this.trees = new Map();
@@ -153,6 +158,10 @@ export class BurrowApp extends LitElement {
       for (const [name, value] of Object.entries(tokens)) {
         if (name.startsWith("--camo-")) document.documentElement.style.setProperty(name, value);
       }
+    });
+    // The host draws its own way out of full screen.
+    this.#unheard = this.host.onFullScreen((on) => {
+      if (!on) this.full = false;
     });
     const ready = this.start();
     // Croft holds this until the view says it is up, so it is claimed before anything is awaited.
@@ -225,6 +234,7 @@ export class BurrowApp extends LitElement {
     window.removeEventListener("keydown", this.#keys);
     this.#resize.disconnect();
     for (const stop of this.#watches.values()) stop();
+    this.#unheard?.();
   }
 
   protected async start(): Promise<void> {
@@ -1141,17 +1151,28 @@ export class BurrowApp extends LitElement {
     return html`<div class="overlay" @click=${(e: Event) => {
       if (e.target === e.currentTarget) this.quick = false;
     }}>
-      <div class="sheet quick" role="dialog" aria-label="Quick Look">
+      <div class="sheet quick ${this.full ? "full" : ""}" role="dialog" aria-label="Quick Look">
         <header>
           <button aria-label="Previous" @click=${() => this.move(-1, false)}>‹</button>
           <button aria-label="Next" @click=${() => this.move(1, false)}>›</button>
           <strong>${item.name}</strong>
           <button @click=${() => this.open(item)}>Open</button>
+          <button
+            aria-pressed=${this.full}
+            @click=${() => this.fullScreen(!this.full)}
+          >
+            Full screen
+          </button>
           <button aria-label="Close" @click=${() => (this.quick = false)}>×</button>
         </header>
         <burrow-preview .host=${this.host} .item=${item} large .details=${false}></burrow-preview>
       </div>
     </div>`;
+  }
+
+  private fullScreen(on: boolean): void {
+    this.full = on;
+    this.host.setFullScreen(on);
   }
 
   /** Dialogs and menus drawn over everything. */
@@ -1209,6 +1230,8 @@ export class BurrowApp extends LitElement {
 
   /** The grid counts its tiles by its own width, not the window's. */
   protected override updated(_changed: Map<PropertyKey, unknown>): void {
+    // Quick Look closed by any way gives the screen back.
+    if (this.full && !this.quick) this.fullScreen(false);
     const grid = this.renderRoot.querySelector("lit-virtualizer.grid");
     if (grid === this.#measured) return;
     this.#resize.disconnect();

@@ -79,6 +79,32 @@ async fn picture(state: &State, ctx: &Context, path: &Path) -> Value {
     got
 }
 
+/// A video's or sound file's picture size, length and codecs, for its details (FR-24). A
+/// song's cover art is not its picture.
+async fn described(state: &State, ctx: &Context, path: &Path) -> Result<Value, RpcError> {
+    let mut got = json!({});
+    let Some(probe) = probe(&state.processes, ctx, path).await? else {
+        return Ok(got);
+    };
+    let moving = probe.video.iter().find(|stream| !stream.still);
+    if let Some(stream) = moving
+        && let (Some(width), Some(height)) = (stream.width, stream.height)
+    {
+        got["width"] = width.into();
+        got["height"] = height.into();
+    }
+    if let Some(length) = probe.duration_ms {
+        got["durationMs"] = length.into();
+    }
+    let codecs: Vec<&str> = moving
+        .map(|stream| stream.codec.as_str())
+        .into_iter()
+        .chain(probe.audio.first().map(|stream| stream.codec.as_str()))
+        .collect();
+    got["codecs"] = json!(codecs);
+    Ok(got)
+}
+
 fn params<T: DeserializeOwned>(args: Value) -> Result<T, RpcError> {
     serde_json::from_value(args)
         .map_err(|e| error(croft_protocol::ErrorCode::InvalidParams, e.to_string()))
@@ -103,6 +129,7 @@ async fn file(
 pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -> Sprout {
     let state = Arc::new(State::default());
     let videos = (state.clone(), service.clone(), dev.clone());
+    let media = videos.clone();
     let (play, seek, tracks, stop, subtitles) = (
         (state.clone(), service.clone(), dev.clone()),
         state.clone(),
@@ -172,6 +199,14 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
                 let params: VideoParams = params(args)?;
                 let path = file(&service, &dev, &ctx, &params.uri).await?;
                 Ok::<_, RpcError>(picture(&state, &ctx, &path).await)
+            }
+        })
+        .method("burrow.media", move |ctx, args: Value| {
+            let (state, service, dev) = media.clone();
+            async move {
+                let params: VideoParams = params(args)?;
+                let path = file(&service, &dev, &ctx, &params.uri).await?;
+                described(&state, &ctx, &path).await
             }
         })
         .notification("process.output", move |_, params: Value| {

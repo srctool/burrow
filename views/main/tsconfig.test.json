@@ -19,6 +19,8 @@
     "src/drag.test.ts",
     "src/sections.ts",
     "src/sections.test.ts",
+    "src/zoom.ts",
+    "src/zoom.test.ts",
     "src/media/*.ts"
   ]
 }

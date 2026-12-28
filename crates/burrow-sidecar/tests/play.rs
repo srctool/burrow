@@ -306,3 +306,40 @@ async fn fr23_without_ffmpeg_a_video_has_no_picture() {
         .unwrap();
     assert_eq!(got, json!({}));
 }
+
+#[tokio::test]
+async fn fr24_a_video_gives_its_picture_size_length_and_codecs() {
+    let mut host = Host::with("a.mkv", Some("mkv_h264_aac")).await;
+    let got = host
+        .call("burrow.media", json!({ "uri": "croft://local/demo/a.mkv" }))
+        .await
+        .unwrap();
+    assert_eq!(
+        got,
+        json!({ "width": 1920, "height": 1080, "durationMs": 120_040, "codecs": ["h264", "aac"] })
+    );
+}
+
+#[tokio::test]
+async fn fr24_cover_art_is_not_the_picture_size_of_a_song() {
+    let mut host = Host::with("a.flac", Some("flac_with_cover")).await;
+    let got = host
+        .call(
+            "burrow.media",
+            json!({ "uri": "croft://local/demo/a.flac" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got.get("width"), None);
+    assert_eq!(got["codecs"], json!(["flac"]));
+}
+
+#[tokio::test]
+async fn fr24_without_ffmpeg_there_are_no_media_details() {
+    let mut host = Host::with("a.mkv", None).await;
+    let got = host
+        .call("burrow.media", json!({ "uri": "croft://local/demo/a.mkv" }))
+        .await
+        .unwrap();
+    assert_eq!(got, json!({}));
+}
