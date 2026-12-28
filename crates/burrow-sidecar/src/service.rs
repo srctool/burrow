@@ -43,6 +43,9 @@ pub const METHODS: &[&str] = &[
     "burrow.undo",
     "burrow.redo",
     "burrow.search",
+    "burrow.watching",
+    "burrow.changed",
+    "burrow.rescan",
     "burrow.tags",
     "burrow.tagged",
     "burrow.tag.create",
@@ -133,6 +136,11 @@ struct AnswerParams {
 }
 
 #[derive(Deserialize)]
+struct ChangedParams {
+    uris: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct SearchParams {
     query: String,
     #[serde(default)]
@@ -212,6 +220,10 @@ impl Service {
 
     pub fn has_storage(&self) -> bool {
         lock(&self.storage).is_some()
+    }
+
+    fn storage(&self) -> Option<PathBuf> {
+        lock(&self.storage).clone()
     }
 
     fn roots(&self) -> Roots {
@@ -342,7 +354,8 @@ impl Service {
 
     fn search(&self, p: SearchParams) -> Result<Value> {
         let roots = self.roots();
-        self.find.refresh(&roots, &self.tags, self.tag_file());
+        self.find
+            .refresh(&roots, &self.tags, self.storage().as_deref());
         // Asked before reading: a walk that ends in between must not pass for "all found".
         let indexing = self.find.busy();
         let (paths, capped) = self.find.search(&roots, &p.query, p.hidden);
@@ -491,10 +504,30 @@ impl Service {
                 Ok(json!({}))
             }
             "burrow.search" => self.search(params(args)?),
+            "burrow.watching" => {
+                self.find.watching(&self.roots());
+                Ok(json!({}))
+            }
+            "burrow.changed" => {
+                let p: ChangedParams = params(args)?;
+                let roots = self.roots();
+                // Something outside the opened folders is nothing to Burrow.
+                let paths = p
+                    .uris
+                    .iter()
+                    .filter_map(|uri| roots.resolve_entry(uri).ok())
+                    .collect();
+                self.find.changed(&roots, paths, &self.tags);
+                Ok(json!({}))
+            }
+            "burrow.rescan" => {
+                self.find.rescan();
+                Ok(json!({}))
+            }
             "burrow.tags" => {
                 // The walk is what finds Finder's own tags on files not yet listed.
                 self.find
-                    .refresh(&self.roots(), &self.tags, self.tag_file());
+                    .refresh(&self.roots(), &self.tags, self.storage().as_deref());
                 let indexing = self.find.busy();
                 let tags = lock(&self.tags).all();
                 Ok(json!({ "tags": tags, "indexing": indexing }))

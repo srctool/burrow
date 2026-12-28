@@ -9,12 +9,16 @@ type Listener = (params: unknown) => void;
 export class Host {
   readonly client = connectView();
   #changed = new Set<Listener>();
+  #rescans = new Set<Listener>();
   #images = new Map<string, Promise<string | undefined>>();
   #pending = new Map<string, (url: string | undefined) => void>();
 
   constructor() {
     this.client.onNotification("fs.changed", (params) => {
       for (const listener of this.#changed) listener(params);
+    });
+    this.client.onNotification("fs.rescan", (params) => {
+      for (const listener of this.#rescans) listener(params);
     });
     this.client.onNotification("fs.imageReady", (params) => {
       const { uri, size, url } = params as { uri: string; size: string; url: string };
@@ -59,6 +63,25 @@ export class Host {
       this.#changed.delete(listener);
       if (watchId) this.request("fs.unwatch", { watchId }).catch(() => {});
     };
+  }
+
+  /** Watches a folder and everything below it, for as long as the view lives. */
+  async watchTree(
+    uri: string,
+    report: (method: string, params: unknown) => void,
+  ): Promise<boolean> {
+    try {
+      const made = this.request<{ watchId: string }>("fs.watch", { uri, recursive: true });
+      const { watchId } = await made;
+      const mine = (method: string) => (params: unknown) => {
+        if ((params as { watchId?: string }).watchId === watchId) report(method, params);
+      };
+      this.#changed.add(mine("fs.changed"));
+      this.#rescans.add(mine("fs.rescan"));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async streamUrl(uri: string): Promise<string | undefined> {
