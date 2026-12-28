@@ -276,3 +276,23 @@ fn fr21_a_batch_is_previewed_renamed_and_undone_by_address() {
     service.handle("burrow.undo", json!({})).unwrap();
     assert!(dir.path().join("a.txt").exists() && dir.path().join("b.txt").exists());
 }
+
+#[test]
+fn fr23_a_view_lists_a_folder_with_its_subfolders() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(dir.path().join("sub/a.png"), "x").unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let got = service
+        .handle("burrow.tree", json!({ "uri": "croft://local/p1/" }))
+        .unwrap();
+    assert_eq!(got["items"][0]["uri"], "croft://local/p1/sub/a.png");
+    assert_eq!(got["capped"], false);
+    let refused = service.handle("burrow.tree", json!({ "uri": "croft://local/p2/" }));
+    assert_eq!(refused.unwrap_err().code, "burrow-location-open-denied");
+}

@@ -17,6 +17,8 @@
     "src/rename.test.ts",
     "src/drag.ts",
     "src/drag.test.ts",
+    "src/sections.ts",
+    "src/sections.test.ts",
     "src/media/*.ts"
   ]
 }

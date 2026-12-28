@@ -215,6 +215,11 @@ export class BurrowFind extends BurrowFiles {
     else if (this.found) await this.search();
   }
 
+  protected override grouped() {
+    // Found names are not in sections.
+    return this.found && !this.drawingOther() ? undefined : super.grouped();
+  }
+
   override items(uri = this.tab?.uri): Item[] {
     const found = this.drawingOther() ? undefined : this.found;
     return found && uri === this.tab?.uri ? found.items : super.items(uri);

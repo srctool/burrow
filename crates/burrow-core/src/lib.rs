@@ -15,5 +15,6 @@ pub mod search;
 pub mod tags;
 pub mod trash;
 pub mod undo;
+pub mod video;
 
 pub use error::{Error, Kind, Result};

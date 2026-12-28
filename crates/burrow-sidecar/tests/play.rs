@@ -285,3 +285,24 @@ async fn fr19_an_address_outside_the_opened_folders_is_not_played() {
     assert!(host.play("../a.mkv").await.is_err());
     assert!(host.spawned.is_empty());
 }
+
+#[tokio::test]
+async fn fr23_a_video_gives_a_picture_and_its_length() {
+    let mut host = Host::with("a.mkv", Some("mkv_h264_aac")).await;
+    let got = host
+        .call("burrow.video", json!({ "uri": "croft://local/demo/a.mkv" }))
+        .await
+        .unwrap();
+    assert_eq!(got["image"], STANDARD.encode(b"fragment"));
+    assert!(got["durationMs"].as_u64().unwrap() > 0);
+}
+
+#[tokio::test]
+async fn fr23_without_ffmpeg_a_video_has_no_picture() {
+    let mut host = Host::with("a.mkv", None).await;
+    let got = host
+        .call("burrow.video", json!({ "uri": "croft://local/demo/a.mkv" }))
+        .await
+        .unwrap();
+    assert_eq!(got, json!({}));
+}

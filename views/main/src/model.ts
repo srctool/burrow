@@ -28,12 +28,19 @@ export interface Sort {
   down: boolean;
 }
 
+export type Show = "images" | "videos" | "audio";
+export const SHOWS: readonly Show[] = ["images", "videos", "audio"];
+
 /** A folder on show, with its own history and view. */
 export interface Pane {
   uri: string;
   view: ViewKind;
   back: string[];
   forward: string[];
+  /** Subfolders are shown too, in grid and gallery (FR-23). */
+  deep?: boolean;
+  /** The one kind of file shown in grid and gallery; all when absent. */
+  show?: Show;
 }
 
 /** The tab's own fields are the active side's; this is the rest (FR-20). */
@@ -212,7 +219,11 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
   const from = kept as Partial<Session>;
   const leads = (pane: Pane | undefined): pane is Pane =>
     typeof pane?.uri === "string" && rootOf(pane.uri, roots) !== undefined;
-  const fresh = (pane: Pane) => newTab(pane.uri, VIEWS.includes(pane.view) ? pane.view : "list");
+  const fresh = (pane: Pane): Tab => ({
+    ...newTab(pane.uri, VIEWS.includes(pane.view) ? pane.view : "list"),
+    ...(pane.deep === true && { deep: true }),
+    ...(pane.show && SHOWS.includes(pane.show) && { show: pane.show }),
+  });
   const tabs = (Array.isArray(from.tabs) ? from.tabs : []).filter(leads).map((tab: Tab): Tab => {
     const split = tab.split;
     if (!split || !leads(split.other)) return fresh(tab);
@@ -312,7 +323,7 @@ export function moveTab(session: Session, from: number, to: number): Session {
   return { ...session, tabs, active: Math.max(0, tabs.indexOf(current ?? moved)) };
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** Folders first, then by the chosen column; names break ties in natural order. */
 export function sortItems(items: readonly Item[], sort: Sort): Item[] {

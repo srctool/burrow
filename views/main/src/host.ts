@@ -6,6 +6,12 @@ import { connectView } from "@srctool/sprout";
 
 type Listener = (params: unknown) => void;
 
+/** A video's tile: one frame as a PNG, and how long it runs. */
+export interface Video {
+  image?: string;
+  durationMs?: number;
+}
+
 export class Host {
   readonly client = connectView();
   #events = new Set<(topic: string, payload: unknown) => void>();
@@ -62,14 +68,14 @@ export class Host {
   }
 
   /** Watches one folder; returns what stops it. */
-  watch(uri: string, changed: () => void): () => void {
+  watch(uri: string, changed: () => void, recursive = false): () => void {
     let watchId: string | undefined;
     let stopped = false;
     const listener: Listener = (params) => {
       if ((params as { watchId?: string }).watchId === watchId) changed();
     };
     this.#changed.add(listener);
-    this.request<{ watchId: string }>("fs.watch", { uri })
+    this.request<{ watchId: string }>("fs.watch", { uri, ...(recursive && { recursive }) })
       .then((made) => {
         if (stopped) this.request("fs.unwatch", { watchId: made.watchId }).catch(() => {});
         else watchId = made.watchId;
@@ -107,6 +113,23 @@ export class Host {
     } catch {
       return undefined;
     }
+  }
+
+  #videos = new Map<string, Promise<Video>>();
+
+  /** A video's picture and length from the sidecar, asked once per version of the file. */
+  video(uri: string, modified: number): Promise<Video> {
+    const key = `${uri} ${modified}`;
+    let made = this.#videos.get(key);
+    if (!made) {
+      made = this.call<Video>("burrow.video", { uri }).catch(() => ({}));
+      this.#videos.set(key, made);
+      if (this.#videos.size > 500) {
+        const oldest = this.#videos.keys().next().value;
+        if (oldest !== undefined) this.#videos.delete(oldest);
+      }
+    }
+    return made;
   }
 
   /** A picture at thumbnail or preview size from Croft's image cache. */
