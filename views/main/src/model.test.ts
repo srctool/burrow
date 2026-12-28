@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -12,6 +13,9 @@ import {
   goBack,
   goForward,
   type Item,
+  MENU_COMMANDS,
+  menuCommand,
+  menuSwitch,
   moveTab,
   NOTHING,
   newTab,
@@ -19,6 +23,7 @@ import {
   parentOf,
   previewKind,
   restore,
+  SWITCHERS,
   select,
   sortItems,
   stepped,
@@ -113,4 +118,36 @@ test("FR-17: an address outside the opened folders is not taken", () => {
 test("FR-17: the query on a handed address is left off", () => {
   const made = openInTabs(freshSession(ROOT), [`${ROOT}a.zip?review=1`], [ROOT]);
   assert.equal(made?.tabs[1]?.uri, `${ROOT}a.zip`);
+});
+
+test("ADR-51: New Tab, hidden files and preview from the menu change the session", () => {
+  const session = freshSession(ROOT);
+  assert.equal(menuCommand(session, "burrow.newTab")?.tabs.length, 2);
+  assert.equal(menuCommand(session, "burrow.newTab")?.active, 1);
+  assert.equal(menuCommand(session, "burrow.toggleHidden")?.hidden, true);
+  assert.equal(menuCommand(session, "burrow.togglePreview")?.panel, false);
+  assert.equal(menuCommand(session, "burrow.newFolder"), undefined);
+});
+
+test("ADR-51: View and Sort By picks change the tab's view and the order", () => {
+  const session = freshSession(ROOT);
+  assert.equal(menuSwitch(session, "view", "grid")?.tabs[0]?.view, "grid");
+  assert.deepEqual(menuSwitch(session, "sort", "size")?.sort, { key: "size", down: false });
+  assert.deepEqual(menuSwitch(session, "sort", "name")?.sort, { key: "name", down: true });
+  assert.equal(menuSwitch(session, "view", "nonsense"), undefined);
+  assert.equal(menuSwitch(session, "other", "grid"), undefined);
+});
+
+test("ADR-51: every command and switcher in the manifest is one Burrow answers", () => {
+  const manifest = readFileSync(new URL("../../../sprout.toml", import.meta.url), "utf8");
+  const ids = (table: string) =>
+    manifest
+      .split(`[[contributes.${table}]]`)
+      .slice(1)
+      .map((entry) => /^id = "([^"]+)"/m.exec(entry)?.[1]);
+  assert.deepEqual(ids("commands"), [...MENU_COMMANDS]);
+  assert.deepEqual(
+    ids("switchers"),
+    SWITCHERS.map((s) => s.id),
+  );
 });

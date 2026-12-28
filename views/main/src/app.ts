@@ -21,6 +21,8 @@ import {
   goBack,
   goForward,
   type Item,
+  menuCommand,
+  menuSwitch,
   moveTab,
   NOTHING,
   nameOf,
@@ -32,7 +34,9 @@ import {
   type Selection,
   type Session,
   type SortKey,
+  SWITCHERS,
   select,
+  sortedBy,
   sortItems,
   stepped,
   type Tab,
@@ -86,6 +90,8 @@ export class BurrowApp extends LitElement {
   #saving: ReturnType<typeof setTimeout> | undefined;
   #typed = "";
   #typedAt = 0;
+  /** What each submenu was last told is picked. */
+  #picked = new Map<string, string>();
   #resize = new ResizeObserver(([entry]) => {
     if (entry) this.perRow = Math.max(1, Math.floor((entry.contentRect.width - 16) / TILE));
   });
@@ -114,6 +120,50 @@ export class BurrowApp extends LitElement {
       await ready;
       return { handled: this.openHanded((params as { uris: string[] }).uris) };
     });
+    // The menu tells its choices; the command palette may ask for an answer.
+    const chosen = async (params: unknown) => {
+      await ready;
+      this.command((params as { id: string }).id);
+      return null;
+    };
+    this.host.client.handle("commands.execute", chosen);
+    this.host.client.onNotification("commands.execute", (params) => void chosen(params));
+    this.host.client.onNotification("switchers.selected", (params) => {
+      const { switcherId, itemId } = params as { switcherId: string; itemId: string };
+      this.apply(this.session && menuSwitch(this.session, switcherId, itemId));
+    });
+    void ready.then(() => this.fillSwitchers());
+  }
+
+  /** Runs one of Burrow's menu commands; later features add theirs. */
+  protected command(id: string): void {
+    this.apply(this.session && menuCommand(this.session, id));
+  }
+
+  private apply(made: Session | undefined): void {
+    if (!made) return;
+    const before = this.session;
+    if (made.active !== before?.active) this.selection = NOTHING;
+    this.keep(made);
+    if (made.hidden !== before?.hidden) this.refresh();
+  }
+
+  private async fillSwitchers(): Promise<void> {
+    for (const { id, items } of SWITCHERS) {
+      await this.host.request("switchers.setItems", { switcherId: id, items }).catch(() => {});
+    }
+    this.#picked.clear();
+    this.tickSwitchers();
+  }
+
+  private tickSwitchers(): void {
+    const picks = { view: this.tab?.view, sort: this.session?.sort.key };
+    for (const { id } of SWITCHERS) {
+      const itemId = picks[id];
+      if (!itemId || this.#picked.get(id) === itemId) continue;
+      this.#picked.set(id, itemId);
+      this.host.request("switchers.setCurrent", { switcherId: id, itemId }).catch(() => {});
+    }
   }
 
   /** Shows what Croft asked Burrow to open (its `contributes.openers`). */
@@ -213,6 +263,7 @@ export class BurrowApp extends LitElement {
   /** Keeps a change to the session, and saves it shortly after. */
   protected keep(session: Session): void {
     this.session = session;
+    this.tickSwitchers();
     this.show();
     clearTimeout(this.#saving);
     this.#saving = setTimeout(() => {
@@ -612,8 +663,7 @@ export class BurrowApp extends LitElement {
           ([key, name]) => html`<button
             @click=${() => {
               if (!this.session) return;
-              const down = sort?.key === key && !sort.down;
-              this.keep({ ...this.session, sort: { key, down } });
+              this.keep(sortedBy(this.session, key));
             }}
           >
             ${name} ${sort?.key === key ? (sort.down ? "▾" : "▴") : ""}

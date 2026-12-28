@@ -85,6 +85,72 @@ export function openInTabs(
   return active === undefined ? undefined : { ...session, tabs, active };
 }
 
+/** The commands Burrow puts in Croft's app menu (`contributes.commands`). */
+export const MENU_COMMANDS = [
+  "burrow.newTab",
+  "burrow.newFolder",
+  "burrow.toggleHidden",
+  "burrow.togglePreview",
+  "burrow.tags",
+] as const;
+
+/** The menu's submenus. Croft has none of its own for a sprout but switchers. */
+export const SWITCHERS = [
+  {
+    id: "view",
+    items: [
+      { id: "list", label: "List" },
+      { id: "grid", label: "Grid" },
+      { id: "columns", label: "Columns" },
+      { id: "gallery", label: "Gallery" },
+    ],
+  },
+  {
+    id: "sort",
+    items: [
+      { id: "name", label: "Name" },
+      { id: "size", label: "Size" },
+      { id: "kind", label: "Kind" },
+      { id: "modified", label: "Modified" },
+    ],
+  },
+] as const;
+
+/** The same order again turns it around. */
+export function sortedBy(session: Session, key: SortKey): Session {
+  const down = session.sort.key === key && !session.sort.down;
+  return { ...session, sort: { key, down } };
+}
+
+/** What a menu command makes of the session; `undefined` when it isn't a change to it. */
+export function menuCommand(session: Session, id: string): Session | undefined {
+  const tab = session.tabs[session.active];
+  switch (id) {
+    case "burrow.newTab": {
+      if (!tab) return undefined;
+      const tabs = [...session.tabs, newTab(tab.uri, tab.view)];
+      return { ...session, tabs, active: tabs.length - 1 };
+    }
+    case "burrow.toggleHidden":
+      return { ...session, hidden: !session.hidden };
+    case "burrow.togglePreview":
+      return { ...session, panel: !session.panel };
+    default:
+      return undefined;
+  }
+}
+
+/** What picking an item of a submenu makes of the session. */
+export function menuSwitch(session: Session, switcher: string, item: string): Session | undefined {
+  const known = SWITCHERS.find((s) => s.id === switcher);
+  if (!known?.items.some((i) => i.id === item)) return undefined;
+  if (known.id === "sort") return sortedBy(session, item as SortKey);
+  const tabs = session.tabs.map((tab, i) =>
+    i === session.active ? { ...tab, view: item as ViewKind } : tab,
+  );
+  return { ...session, tabs };
+}
+
 /** A kept session with the tabs that still lead somewhere; `null` when none does. */
 export function restore(kept: unknown, roots: readonly string[]): Session | null {
   const first = roots[0];

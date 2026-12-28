@@ -30,3 +30,7 @@
 - Task PRs squash-merge into their milestone branch on green CI. `develop`, `main`, releases and 1.0 need Wiki's own yes.
 - M5-2 (2026-12-28, #40): Burrow is offered for the archive endings it reads and opens each in a tab. Seen in the development host, not yet in a real Croft window.
 - Ruling (M5-2): no opener for folders. Croft picks openers by file name and does not yet call `contributes.systemActions` (checked at v0.9.0), so a folder can't be handed to Burrow. Cost if wrong: add the opener once Croft can.
+- 2026-12-28 Wiki: go on through the M5 and M6 tasks that don't need Croft, without stopping between them. The limits above stand.
+- M5-3 (#41): Burrow's menu has New Tab, New Folder, View, Sort By, Show Hidden Files, Show Preview and Tags. Seen in the development host, not yet in Croft.
+- Ruling (M5-3): View and Sort By are switchers, the only submenus Croft gives a sprout. Picking the current sort again turns it around. Cost if wrong: list them as plain commands.
+- Ruling (M5-3): no keybindings on the menu commands, so no key runs twice; the menu shows none. Croft 0.9.0 also shows no check beside the two Show items.

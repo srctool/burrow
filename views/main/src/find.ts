@@ -350,6 +350,16 @@ export class BurrowFind extends BurrowFiles {
       )}`;
   }
 
+  protected override command(id: string): void {
+    if (id !== "burrow.tags") {
+      super.command(id);
+      return;
+    }
+    const items = this.targets();
+    if (items.length) this.tagging = items;
+    else this.say("Select something to tag first.");
+  }
+
   protected override entries(item: Item): Entry[] {
     const above = parentOf(item.uri, this.rootUris());
     return [
