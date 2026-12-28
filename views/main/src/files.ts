@@ -47,7 +47,9 @@ export interface Ask {
   value: string;
   /** A password: hidden as it is typed. */
   secret?: boolean;
-  run: (value: string) => Promise<unknown>;
+  /** Offers "Remember password"; `run` is told whether it was ticked. */
+  remember?: boolean;
+  run: (value: string, remember: boolean) => Promise<unknown>;
 }
 
 const POLL = 250;
@@ -381,10 +383,11 @@ export class BurrowFiles extends BurrowApp {
         aria-label=${ask.title}
         @submit=${(e: Event) => {
           e.preventDefault();
-          const input = (e.target as HTMLFormElement).elements.namedItem("value");
-          const value = (input as HTMLInputElement).value;
+          const fields = (e.target as HTMLFormElement).elements;
+          const value = (fields.namedItem("value") as HTMLInputElement).value;
+          const remember = (fields.namedItem("remember") as HTMLInputElement | null)?.checked;
           close();
-          if (value) void ask.run(value);
+          if (value) void ask.run(value, remember ?? false);
         }}
       >
         <strong>${ask.title}</strong>
@@ -395,6 +398,11 @@ export class BurrowFiles extends BurrowApp {
           .value=${ask.value}
           autocomplete="off"
         />
+        ${
+          ask.remember
+            ? html`<label><input type="checkbox" name="remember" /> Remember password</label>`
+            : nothing
+        }
         <div class="buttons">
           <button type="button" @click=${close}>Cancel</button>
           <button type="submit">OK</button>

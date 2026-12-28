@@ -586,6 +586,7 @@ impl Service {
                 let p: UnlockParams = params(args)?;
                 let path = self.roots().resolve(&p.uri)?;
                 if let Some((from, _)) = archive::split(&path) {
+                    archive::check_password(&from, &p.password)?;
                     self.archives.unlock(&from, p.password);
                 }
                 Ok(json!({}))
