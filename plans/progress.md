@@ -37,3 +37,6 @@
 - M5-4 (#42): the name index is saved after a walk and answers the next run at once; while the view watches the opened folders, new, removed and renamed names are taken in without walking again. Not yet tried in real Croft.
 - Ruling (M5-4): the view watches with Croft's recursive `fs.watch` and passes changes to the sidecar, which Croft's notices don't reach. No file-watching library (`notify` is CC0, outside the licence list). If a folder can't be watched, the index ages after 30 s as before.
 - To add to the vault's 03 Protocol: `burrow.watching {}`, `burrow.changed { uris }`, `burrow.rescan {}`.
+- M5-5 (#43): the password dialog has "Remember password"; a kept one is tried first and dropped when wrong. A typed password is now checked before it is taken. Tried in the development host with a locked ZIP (it has no keychain); not tried in real Croft.
+- Ruling (M5-5): a sprout declares its secrets' names, so all passwords sit in one, `archive-passwords`, under a hash of each archive's address, at most 1,200 characters (about 30), oldest dropped. Entering a password with the box unticked drops the kept one. Cost if wrong: ask Croft for named entries per archive.
+- To add to the vault's 03 Protocol: `burrow.unlock` now refuses a wrong password.

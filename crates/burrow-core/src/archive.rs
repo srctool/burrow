@@ -147,6 +147,39 @@ fn under(path: &str, folder: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+/// Tries `password` on the archive: its listing and, where an entry is locked, the first such
+/// entry. An archive with nothing locked takes any.
+///
+/// # Errors
+///
+/// `burrow-archive-open-password` when it is wrong.
+pub fn check_password(archive: &Path, password: &str) -> Result<()> {
+    let listed = entries(archive, Some(password))?;
+    let Some(locked) = listed
+        .iter()
+        .find(|e| e.encrypted && e.size.is_none_or(|size| size > 0))
+    else {
+        return Ok(());
+    };
+    let mut reader = formats::open(archive, Some(password)).map_err(error)?;
+    let mut read = false;
+    let done = reader.visit_wanted(&|path| path == locked.path, &mut |entry, data| {
+        std::io::copy(data, &mut std::io::sink())?;
+        if entry.path != locked.path {
+            return Ok(());
+        }
+        read = true;
+        // Read through, so there is no need to go on.
+        Err(bale_core::Error::Cancelled)
+    });
+    match done {
+        _ if read => Ok(()),
+        Ok(()) => Ok(()),
+        // A wrong password can also show as data that makes no sense.
+        Err(_) => Err(password_needed(archive)),
+    }
+}
+
 /// Whether any of the `wanted` entries (all when empty) is behind a password.
 pub fn needs_password(entries: &[Entry], wanted: &[String]) -> bool {
     entries
@@ -407,5 +440,21 @@ mod tests {
                 "alpha"
             );
         }
+    }
+
+    #[test]
+    fn fr18_a_password_is_checked_before_it_is_taken() {
+        for (name, format) in [("p.zip", Format::Zip), ("p.7z", Format::SevenZ)] {
+            let dir = tempfile::tempdir().unwrap();
+            let archive = dir.path().join(name);
+            pack(&archive, format, Some("s3cret"));
+            check_password(&archive, "s3cret").unwrap();
+            let refused = check_password(&archive, "no").unwrap_err();
+            assert_eq!(refused.code, "burrow-archive-open-password", "{name}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let open = dir.path().join("open.zip");
+        pack(&open, Format::Zip, None);
+        check_password(&open, "anything").unwrap();
     }
 }

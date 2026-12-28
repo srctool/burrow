@@ -8,8 +8,7 @@ import type { Entry } from "./files.js";
 import { BurrowFind } from "./find.js";
 import { message } from "./host.js";
 import type { Item } from "./model.js";
-
-const ARCHIVE = /\.(zip|7z|rar|tar|tar\.gz|tgz|tar\.bz2|tbz2|tar\.xz|txz)(\/|$)/i;
+import { forget, inArchive, remember, remembered } from "./passwords.js";
 
 const locked = (error: unknown): boolean =>
   (error as { data?: { code?: string } } | null)?.data?.code === "burrow-archive-open-password";
@@ -19,26 +18,57 @@ export class BurrowArchive extends BurrowFind {
   #asked = new Set<string>();
 
   private inside(): boolean {
-    return ARCHIVE.test(this.tab?.uri ?? "");
+    return inArchive(this.tab?.uri ?? "");
   }
 
-  private unlock(uri: string, then: () => unknown): void {
+  /** Tries the password kept for this archive, and asks when there is none that works. */
+  private async unlock(uri: string, then: () => unknown): Promise<void> {
+    const kept = await remembered(this.host, uri);
+    if (kept !== undefined) {
+      const tried = await this.tryPassword(uri, kept);
+      if (tried === "taken") {
+        this.#asked.delete(uri);
+        await then();
+        return;
+      }
+      if (tried === "wrong") await forget(this.host, uri);
+    }
+    this.askPassword(uri, then);
+  }
+
+  private askPassword(uri: string, then: () => unknown): void {
     this.asking = {
       title: "This archive needs its password",
       value: "",
       secret: true,
-      run: async (password) => {
-        await this.act("burrow.unlock", { uri, password });
+      remember: true,
+      run: async (password, keep) => {
+        const tried = await this.tryPassword(uri, password);
+        if (tried === "wrong") this.askPassword(uri, then);
+        if (tried !== "taken") return;
+        // Unticked also drops one kept before.
+        await (keep ? remember(this.host, uri, password) : forget(this.host, uri));
         this.#asked.delete(uri);
         await then();
       },
     };
   }
 
+  private async tryPassword(uri: string, password: string): Promise<"taken" | "wrong" | "failed"> {
+    try {
+      await this.host.call("burrow.unlock", { uri, password });
+      this.say("");
+      return "taken";
+    } catch (error) {
+      this.say(message(error));
+      return locked(error) ? "wrong" : "failed";
+    }
+  }
+
   protected override unlisted(uri: string, error: unknown): void {
     if (!locked(error) || this.#asked.has(uri) || this.asking) return;
     this.#asked.add(uri);
-    this.unlock(uri, () => this.refresh());
+    void this.unlock(uri, () => this.refresh());
   }
 
   protected override refused(error: unknown, method: string, params: unknown): boolean {
@@ -47,7 +77,7 @@ export class BurrowArchive extends BurrowFind {
     const of = uri ?? sources?.[0];
     if (!of) return false;
     this.say(message(error));
-    this.unlock(of, () => this.act(method, params));
+    void this.unlock(of, () => this.act(method, params));
     return true;
   }
 
@@ -95,7 +125,7 @@ export class BurrowArchive extends BurrowFind {
       { label: "Extract all", run: () => this.extractAll(uri) },
       {
         label: "Enter password…",
-        run: () => this.unlock(uri, () => this.refresh()),
+        run: () => this.askPassword(uri, () => this.refresh()),
       },
     ];
   }
