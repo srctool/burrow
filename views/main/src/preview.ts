@@ -11,10 +11,22 @@ import MarkdownIt from "markdown-it";
 import { type Host, message } from "./host.js";
 import "./media/player.js";
 import { formatDate, formatSize, type Item, previewKind } from "./model.js";
+import {
+  detailLines,
+  FIT,
+  type Fit,
+  type Media,
+  pan,
+  wheelFactor,
+  type Zoom,
+  zoomAt,
+} from "./zoom.js";
 
 const TEXT_LIMIT = 1 << 20;
 const PDF_LIMIT = 128 << 20;
 const PDF_PAGES = 200;
+/** A picture up to this size is loaded as it is, so zooming stays sharp. */
+const ORIGINAL_LIMIT = 64 << 20;
 
 const markdown = new MarkdownIt({ html: false, linkify: true });
 
@@ -33,6 +45,8 @@ export class BurrowPreview extends LitElement {
     details: { type: Boolean },
     idle: { type: Boolean },
     shown: { state: true },
+    media: { state: true },
+    zoom: { state: true },
   };
 
   declare item: Item | undefined;
@@ -42,8 +56,12 @@ export class BurrowPreview extends LitElement {
   /** Video and sound are played by another preview. */
   declare idle: boolean;
   declare private shown: Shown;
+  declare private media: Media | undefined;
+  declare private zoom: Zoom;
 
   #asked = 0;
+  #drag: { x: number; y: number } | undefined;
+  #pinched = 1;
   #pdf: { destroy(): Promise<void> } | undefined;
 
   constructor() {
@@ -52,6 +70,7 @@ export class BurrowPreview extends LitElement {
     this.details = true;
     this.idle = false;
     this.shown = { as: "wait" };
+    this.zoom = FIT;
   }
 
   override disconnectedCallback(): void {
@@ -81,6 +100,8 @@ export class BurrowPreview extends LitElement {
     };
     if (!item) return set({ as: "info" });
     set({ as: "wait" });
+    this.zoom = FIT;
+    this.media = undefined;
     const kind = previewKind(item);
     try {
       if (kind === "image") {
@@ -88,10 +109,16 @@ export class BurrowPreview extends LitElement {
         const url =
           (await this.host.image(item.uri, "carousel", item.modified)) ??
           (await this.host.streamUrl(item.uri));
-        return set(url ? { as: "image", url } : { as: "info" });
+        set(url ? { as: "image", url } : { as: "info" });
+        if (url) await this.#original(item, asked, set);
+        return;
       }
       // The player asks for what it needs itself.
-      if (kind === "video" || kind === "audio") return set({ as: "play" });
+      if (kind === "video" || kind === "audio") {
+        set({ as: "play" });
+        if (this.details) await this.#describe(item, asked);
+        return;
+      }
       if (kind === "markdown" || kind === "text") {
         const got = await this.host.bytes(item.uri, TEXT_LIMIT);
         const text = new TextDecoder().decode(got.data);
@@ -105,6 +132,130 @@ export class BurrowPreview extends LitElement {
     } catch (error) {
       set({ as: "info", why: message(error) });
     }
+  }
+
+  /**
+   * The picture itself, once the webview has read it: it is sharp when zoomed and gives the
+   * picture's size, turned the way it is shown. Without it the cached one stays.
+   */
+  async #original(item: Item, asked: number, set: (shown: Shown) => void): Promise<void> {
+    if (item.size > ORIGINAL_LIMIT) return;
+    const url = await this.host.streamUrl(item.uri);
+    if (!url || asked !== this.#asked) return;
+    const picture = new Image();
+    picture.src = url;
+    try {
+      await picture.decode();
+    } catch {
+      return;
+    }
+    if (asked !== this.#asked || !picture.naturalWidth) return;
+    this.media = { width: picture.naturalWidth, height: picture.naturalHeight };
+    set({ as: "image", url });
+  }
+
+  async #describe(item: Item, asked: number): Promise<void> {
+    const media = await this.host
+      .call<Media>("burrow.media", { uri: item.uri })
+      .catch(() => undefined);
+    if (asked === this.#asked) this.media = media;
+  }
+
+  /** The picture as drawn at fit and the box around it. */
+  #fit(): Fit | undefined {
+    const box = this.renderRoot.querySelector<HTMLElement>(".picture");
+    const picture = box?.querySelector("img");
+    if (!box || !picture) return undefined;
+    return {
+      width: picture.offsetWidth,
+      height: picture.offsetHeight,
+      boxWidth: box.clientWidth,
+      boxHeight: box.clientHeight,
+    };
+  }
+
+  /** Zooms around a point of the window. */
+  #zoomBy(factor: number, clientX: number, clientY: number): void {
+    const fit = this.#fit();
+    const box = this.renderRoot.querySelector(".picture")?.getBoundingClientRect();
+    if (!fit || !box) return;
+    const x = clientX - box.left - box.width / 2;
+    const y = clientY - box.top - box.height / 2;
+    this.zoom = zoomAt(this.zoom, factor, x, y, fit);
+  }
+
+  #wheel(event: WheelEvent): void {
+    event.preventDefault();
+    // A pinch is a wheel with Ctrl and small steps.
+    this.#zoomBy(wheelFactor(event.deltaY * (event.ctrlKey ? 4 : 1)), event.clientX, event.clientY);
+  }
+
+  /** WebKit reports a trackpad pinch as gesture events instead. */
+  #pinch(event: Event): void {
+    event.preventDefault();
+    const {
+      scale = 1,
+      clientX,
+      clientY,
+    } = event as Event &
+      Partial<MouseEvent> & {
+        scale?: number;
+      };
+    if (event.type === "gesturechange") {
+      this.#zoomBy(scale / this.#pinched, clientX ?? 0, clientY ?? 0);
+    }
+    this.#pinched = scale;
+  }
+
+  /** `+` and `−` zoom the focused picture, `0` fits it. */
+  #key(event: KeyboardEvent): void {
+    const factor = { "+": 1.25, "=": 1.25, "-": 0.8 }[event.key];
+    if (event.metaKey || event.ctrlKey || (!factor && event.key !== "0")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const fit = this.#fit();
+    this.zoom = factor && fit ? zoomAt(this.zoom, factor, 0, 0, fit) : FIT;
+  }
+
+  #press(event: PointerEvent): void {
+    if (event.button !== 0 || this.zoom.scale === 1) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.#drag = { x: event.clientX, y: event.clientY };
+  }
+
+  #moved(event: PointerEvent): void {
+    const from = this.#drag;
+    const fit = from && this.#fit();
+    if (!from || !fit) return;
+    this.zoom = pan(this.zoom, event.clientX - from.x, event.clientY - from.y, fit);
+    this.#drag = { x: event.clientX, y: event.clientY };
+  }
+
+  #picture(url: string) {
+    const { scale, x, y } = this.zoom;
+    const pinch = (e: Event) => this.#pinch(e);
+    return html`<div
+      class="picture ${scale > 1 ? "zoomed" : ""}"
+      tabindex="0"
+      role="group"
+      aria-label="Picture, plus and minus zoom, zero fits"
+      @keydown=${(e: KeyboardEvent) => this.#key(e)}
+      @wheel=${(e: WheelEvent) => this.#wheel(e)}
+      @gesturestart=${pinch}
+      @gesturechange=${pinch}
+      @pointerdown=${(e: PointerEvent) => this.#press(e)}
+      @pointermove=${(e: PointerEvent) => this.#moved(e)}
+      @pointerup=${() => (this.#drag = undefined)}
+      @pointercancel=${() => (this.#drag = undefined)}
+      @dblclick=${() => (this.zoom = FIT)}
+    >
+      <img
+        src=${url}
+        alt=${this.item?.name ?? ""}
+        draggable="false"
+        style="transform: translate(${x}px, ${y}px) scale(${scale})"
+      />
+    </div>`;
   }
 
   async #pdfPages(item: Item, asked: number, set: (shown: Shown) => void): Promise<void> {
@@ -173,7 +324,7 @@ export class BurrowPreview extends LitElement {
       case "wait":
         return html`<p class="note">Loading…</p>`;
       case "image":
-        return html`<img src=${shown.url} alt=${this.item?.name ?? ""} />`;
+        return this.#picture(shown.url);
       case "play":
         return html`<burrow-player
           .host=${this.host}
@@ -218,6 +369,11 @@ export class BurrowPreview extends LitElement {
               }
               <dt>Modified</dt>
               <dd>${formatDate(item.modified)}</dd>
+              ${detailLines(this.media).map(
+                ([name, value]) =>
+                  html`<dt>${name}</dt>
+                    <dd>${value}</dd>`,
+              )}
               ${
                 item.tags?.length
                   ? html`<dt>Tags</dt>
@@ -245,12 +401,21 @@ export class BurrowPreview extends LitElement {
       align-items: stretch;
       justify-content: center;
     }
-    img {
+    .picture {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      display: grid;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      place-items: center;
+      touch-action: none;
+    }
+    .picture.zoomed {
+      cursor: grab;
+    }
+    .picture img {
       max-width: 100%;
       max-height: 100%;
-      min-height: 0;
-      object-fit: contain;
-      margin: auto;
     }
     pre,
     article,

@@ -17,6 +17,7 @@ export class Host {
   #events = new Set<(topic: string, payload: unknown) => void>();
   #changed = new Set<Listener>();
   #rescans = new Set<Listener>();
+  #fullScreen = new Set<(on: boolean) => void>();
   #images = new Map<string, Promise<string | undefined>>();
   #pending = new Map<string, (url: string | undefined) => void>();
 
@@ -31,6 +32,9 @@ export class Host {
     });
     this.client.onNotification("fs.rescan", (params) => {
       for (const listener of this.#rescans) listener(params);
+    });
+    this.client.onNotification("ui.fullScreenChanged", (params) => {
+      for (const listener of this.#fullScreen) listener((params as { on: boolean }).on);
     });
     this.client.onNotification("fs.imageReady", (params) => {
       const { uri, size, url } = params as { uri: string; size: string; url: string };
@@ -53,6 +57,19 @@ export class Host {
       const tokens = (payload as { tokens?: Record<string, string> } | undefined)?.tokens;
       if (tokens) apply(tokens);
     });
+  }
+
+  /** Hears when the host enters or leaves full screen; returns what stops it. */
+  onFullScreen(heard: (on: boolean) => void): () => void {
+    this.#fullScreen.add(heard);
+    return () => {
+      this.#fullScreen.delete(heard);
+    };
+  }
+
+  /** Asks for full screen. A host that refuses leaves the view to fill what it has (FR-24). */
+  setFullScreen(on: boolean): void {
+    this.request("ui.setFullScreen", { on }).catch(() => {});
   }
 
   /** Listens to events of one topic; returns what stops it. */

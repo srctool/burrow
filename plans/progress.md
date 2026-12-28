@@ -74,3 +74,8 @@
   - Video tiles: one FFmpeg frame, play badge, length; two at a time. Not kept on disk, so a restart makes them again. Without FFmpeg, the plain icon.
   - The toolbar now wraps in a narrow window, so the path stays readable.
   - Checked in the development host with generated files: sections, closing one, arrows, gallery, each filter, video tiles. The host reports no file changes, so refresh when a subfolder changes is untested. Not tried in Croft.
+- M6-8 (#61): media preview (FR-24). Scroll or pinch zooms, drag pans, double click fits, `+` `−` `0` on a focused picture; **Full screen** in Quick Look; picture size, length and codec under **Modified**.
+  - A picture up to 64 MB is loaded as it is after the cached one, so zoom is sharp and the size is the one shown.
+  - Sidecar: `burrow.media {uri} → {width?, height?, durationMs?, codecs?}` from `ffprobe`, empty without FFmpeg. For the vault's `03 - Protocol`.
+  - Full screen asks Croft (`ui.setFullScreen`); if refused, Quick Look fills the view.
+  - Checked in the development host with generated files: size, length, codec, zoom, pan, fit, keys, Quick Look filling the view. The host has no full screen, and pinch was not tried. Not tried in Croft.

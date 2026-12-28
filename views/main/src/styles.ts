@@ -306,6 +306,13 @@ export const styles = css`
     width: 90vw;
     height: 90vh;
   }
+  .quick.full {
+    box-sizing: border-box;
+    width: 100vw;
+    height: 100vh;
+    border: 0;
+    border-radius: 0;
+  }
   .quick burrow-preview {
     flex: 1;
     min-height: 0;
