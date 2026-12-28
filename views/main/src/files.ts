@@ -7,6 +7,7 @@ import { type CSSResultGroup, css, html, nothing } from "lit";
 import { BurrowApp } from "./app.js";
 import { message } from "./host.js";
 import { formatDate, formatSize, type Item } from "./model.js";
+import "./rename.js";
 import { styles } from "./styles.js";
 
 interface Conflict {
@@ -118,12 +119,15 @@ export class BurrowFiles extends BurrowApp {
     asking: { state: true },
     report: { state: true },
     clip: { state: true },
+    renaming: { state: true },
   };
 
   declare private menuAt: { x: number; y: number; entries: Entry[] } | undefined;
   declare protected asking: Ask | undefined;
   declare private report: Report;
   declare protected clip: { uris: string[]; cut: boolean } | undefined;
+  /** The entries of the batch rename dialog, while it is open. */
+  declare private renaming: string[] | undefined;
 
   #polling: ReturnType<typeof setTimeout> | undefined;
   #away = (event: Event) => {
@@ -224,7 +228,14 @@ export class BurrowFiles extends BurrowApp {
     if (uris.length) await this.act("burrow.trash", { uris });
   }
 
+  /** Renames the one, or opens the batch dialog when several are selected. */
   private rename(item = this.focused()): void {
+    const chosen = this.selected();
+    if (chosen.length > 1) {
+      // In the order shown, which is the order they are numbered in.
+      this.renaming = chosen.map((i) => i.uri);
+      return;
+    }
     if (!item) return;
     this.asking = {
       title: `Rename ${item.name}`,
@@ -234,6 +245,13 @@ export class BurrowFiles extends BurrowApp {
         if (made) this.choose(made.uri);
       },
     };
+  }
+
+  private async renameAll(pattern: unknown): Promise<void> {
+    const uris = this.renaming;
+    this.renaming = undefined;
+    const made = await this.act<{ uris: string[] }>("burrow.rename.batch", { uris, pattern });
+    if (made?.uris.length) this.chooseAll(made.uris);
   }
 
   protected override command(id: string): void {
@@ -277,7 +295,11 @@ export class BurrowFiles extends BurrowApp {
         ? [{ label: "Paste into folder", off: !this.clip, run: () => this.paste(item.uri) }]
         : []),
       { label: "Duplicate", run: () => this.duplicate() },
-      { label: "Rename…", keys: "F2", run: () => this.rename(item) },
+      {
+        label: this.targets().length > 1 ? `Rename ${this.targets().length} items…` : "Rename…",
+        keys: "F2",
+        run: () => this.rename(item),
+      },
       { label: "Copy address", run: () => this.copyPath() },
       { label: "Move to Trash", keys: "⌘⌫", run: () => this.trash() },
     ];
@@ -319,10 +341,11 @@ export class BurrowFiles extends BurrowApp {
       event.preventDefault();
       return true;
     };
-    if (this.menuAt || this.asking) {
+    if (this.menuAt || this.asking || this.renaming) {
       if (event.key !== "Escape") return false;
       this.menuAt = undefined;
       this.asking = undefined;
+      this.renaming = undefined;
       return done();
     }
     if (target?.matches?.("input, textarea, select, video, audio")) return false;
@@ -468,8 +491,18 @@ export class BurrowFiles extends BurrowApp {
     </div>`;
   }
 
+  private renameView() {
+    if (!this.renaming) return nothing;
+    return html`<burrow-rename
+      .host=${this.host}
+      .uris=${this.renaming}
+      @rename=${(e: CustomEvent) => void this.renameAll(e.detail)}
+      @close=${() => (this.renaming = undefined)}
+    ></burrow-rename>`;
+  }
+
   protected override overlays(): unknown {
-    return html`${this.menuView()}${this.askView()}${this.conflictView()}`;
+    return html`${this.renameView()}${this.menuView()}${this.askView()}${this.conflictView()}`;
   }
 
   /** What sits between the folder and the status bar. */

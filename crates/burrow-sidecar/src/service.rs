@@ -13,6 +13,7 @@ use burrow_core::archive;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
+use burrow_core::rename;
 use burrow_core::tags::Store;
 use burrow_core::undo::{Journal, Step};
 use burrow_core::{Error, Kind, Result, list};
@@ -35,6 +36,8 @@ pub const METHODS: &[&str] = &[
     "burrow.move",
     "burrow.trash",
     "burrow.rename",
+    "burrow.rename.preview",
+    "burrow.rename.batch",
     "burrow.newFolder",
     "burrow.jobs",
     "burrow.job.pause",
@@ -68,6 +71,8 @@ pub struct Service {
     tags: Arc<Mutex<Store>>,
     find: Find,
     archives: Archives,
+    /// One batch rename at a time: they share the record a crash is recovered from.
+    renaming: Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -114,6 +119,12 @@ struct TrashParams {
 struct NameParams {
     uri: String,
     name: String,
+}
+
+#[derive(Deserialize)]
+struct BatchParams {
+    uris: Vec<String>,
+    pattern: rename::Pattern,
 }
 
 #[derive(Deserialize)]
@@ -215,7 +226,12 @@ impl Service {
             *lock(&self.journal) = journal;
         }
         *lock(&self.tags) = Store::load(&path.join("tags.json"));
-        *lock(&self.storage) = Some(path);
+        let mut storage = lock(&self.storage);
+        // Only at the start: later the record may be a batch that is still running.
+        if storage.is_none() {
+            rename::recover(&path.join("rename.json"));
+        }
+        *storage = Some(path);
     }
 
     pub fn has_storage(&self) -> bool {
@@ -472,6 +488,26 @@ impl Service {
                     }]);
                 }
                 Ok(json!({ "uri": roots.uri_of(&to) }))
+            }
+            "burrow.rename.preview" => {
+                let p: BatchParams = params(args)?;
+                let paths = changeable(&self.roots(), &p.uris)?;
+                Ok(json!({ "rows": rename::preview(&paths, &p.pattern) }))
+            }
+            "burrow.rename.batch" => {
+                let p: BatchParams = params(args)?;
+                let roots = self.roots();
+                let paths = changeable(&roots, &p.uris)?;
+                let _one = lock(&self.renaming);
+                // Where each will be, for the view to keep them selected.
+                let uris: Vec<String> = rename::preview(&paths, &p.pattern)
+                    .iter()
+                    .filter_map(|row| roots.uri_of(&row.path.with_file_name(&row.new_name)))
+                    .collect();
+                let record = self.storage().map(|s| s.join("rename.json"));
+                let steps = rename::apply(&paths, &p.pattern, record.as_deref())?;
+                self.recorder()(steps);
+                Ok(json!({ "uris": uris }))
             }
             "burrow.newFolder" => {
                 let p: NameParams = params(args)?;

@@ -360,6 +360,10 @@ export class BurrowApp extends LitElement {
   }
 
   /** Selects one entry of the current folder. */
+  protected chooseAll(uris: string[]): void {
+    this.selection = { uris: new Set(uris), focus: uris[0] };
+  }
+
   protected choose(uri: string): void {
     this.selection = { uris: new Set([uri]), focus: uri };
   }

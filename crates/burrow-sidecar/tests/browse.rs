@@ -239,3 +239,40 @@ fn fr17_ac6_an_archive_opens_like_a_folder_and_one_file_comes_out_alone() {
     assert_eq!(finished(&service, job), "done");
     assert!(dir.path().join("pack/docs/b.txt").exists());
 }
+
+#[test]
+fn fr21_a_batch_is_previewed_renamed_and_undone_by_address() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+    std::fs::write(dir.path().join("b.txt"), "b").unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    service.set_storage(dir.path().join("store"));
+    let uris = json!(["croft://local/p1/b.txt", "croft://local/p1/a.txt"]);
+    let pattern = json!({ "number": { "prefix": true, "start": 1, "step": 1, "digits": 2, "separator": "-" } });
+    let args = json!({ "uris": uris, "pattern": pattern });
+
+    let preview = service
+        .handle("burrow.rename.preview", args.clone())
+        .unwrap();
+    assert_eq!(
+        preview["rows"][0],
+        json!({ "name": "b.txt", "newName": "01-b.txt", "status": "ok", "message": null })
+    );
+    assert!(dir.path().join("b.txt").exists());
+
+    let done = service.handle("burrow.rename.batch", args).unwrap();
+    assert_eq!(
+        done["uris"],
+        json!(["croft://local/p1/01-b.txt", "croft://local/p1/02-a.txt"])
+    );
+    assert!(dir.path().join("02-a.txt").exists());
+    assert!(!dir.path().join("store/rename.json").exists());
+
+    service.handle("burrow.undo", json!({})).unwrap();
+    assert!(dir.path().join("a.txt").exists() && dir.path().join("b.txt").exists());
+}

@@ -13,6 +13,8 @@
     "src/indexing.test.ts",
     "src/passwords.ts",
     "src/passwords.test.ts",
+    "src/rename-model.ts",
+    "src/rename.test.ts",
     "src/media/*.ts"
   ]
 }
