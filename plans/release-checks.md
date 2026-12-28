@@ -20,3 +20,6 @@ Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
 - [ ] **Archives (AC-6):** double-click a ZIP, a 7z and a RAR made by another app; they open like folders. Extract one file and check nothing else comes out; "Extract all" makes a folder beside the archive, and ⌘Z takes it away.
 - [ ] **Locked archive:** a password-protected ZIP or 7z asks for the password; a wrong one is refused and asked again.
 - [ ] **Big archive:** extract a large one and cancel half way: no folder and no `.burrow-part-…` is left.
+
+- Scrolling a folder of 10,000 items is smooth (NFR-1).
+- A split RAR set made by a real tool opens and extracts (FR-16).

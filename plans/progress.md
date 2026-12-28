@@ -41,3 +41,9 @@
 - Ruling (M5-5): a sprout declares its secrets' names, so all passwords sit in one, `archive-passwords`, under a hash of each archive's address, at most 1,200 characters (about 30), oldest dropped. Entering a password with the box unticked drops the kept one. Cost if wrong: ask Croft for named entries per archive.
 - To add to the vault's 03 Protocol: `burrow.unlock` now refuses a wrong password.
 - M5-6b (#45): grid view has a thumbnail size slider (64 to 256), kept with the session. Also fixed: the grid counted its tiles by the whole window's width, so tiles ran past the files' side and arrow up and down jumped wrongly. Tried in the development host, not in real Croft.
+- M5-6 (#44): measured on macOS with generated files, release build.
+  - NFR-1 (10,000 items, first rows within 300 ms): listing was 520-670 ms; now 130 ms (270 ms first time). In the development host the page shows its rows about 200 ms after a reload. Smooth scrolling is not measured: check by hand.
+  - NFR-2 (500,000 names within 100 ms): 11-46 ms. The first walk of them takes about 20 s.
+  - NFR-3 (sidecar under 200 MB, views under 150 MB): sidecar 157 MB, 192 MB while a walk runs beside the saved index; views' script heap 23 MB.
+  - Split RAR: a set of parts was refused at extraction as a decompression bomb, because only the first part was counted; fixed. Tested with a set the test writes.
+  - **Not met, split 7z (`.7z.001`):** Bale's engine at the pinned commit reads one 7z file only, so FR-16 is missing split 7z. It needs a change in Bale; Burrow does not copy around it (BR-2).

@@ -289,10 +289,17 @@ fn unpack(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("archive");
-    let packed = fs::metadata(archive)
-        .map_err(|e| Error::io("burrow-archive-open-failed", archive, &e))?
-        .len();
+    let size = |file: &Path| {
+        fs::metadata(file)
+            .map(|meta| meta.len())
+            .map_err(|e| Error::io("burrow-archive-open-failed", file, &e))
+    };
     let mut reader = formats::open(archive, password).map_err(error)?;
+    // What the data may grow from is every part of a split set, not the one that was picked.
+    let packed = match reader.volumes() {
+        [] => size(archive)?,
+        parts => parts.iter().map(|part| size(part)).sum::<Result<u64>>()?,
+    };
     let selection = if wanted.is_empty() {
         Selection::All
     } else {
@@ -456,5 +463,73 @@ mod tests {
         let open = dir.path().join("open.zip");
         pack(&open, Format::Zip, None);
         check_password(&open, "anything").unwrap();
+    }
+
+    /// A RAR 5 set of one stored file cut into parts, written here: no tool can make RAR files.
+    fn split_rar(dir: &Path, parts: &[&[u8]]) -> PathBuf {
+        fn crc(bytes: &[u8]) -> u32 {
+            let step = |c: u32| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg());
+            !bytes
+                .iter()
+                .fold(!0, |c, b| (0..8).fold(c ^ u32::from(*b), |c, _| step(c)))
+        }
+        fn number(out: &mut Vec<u8>, mut n: usize) {
+            while n >= 0x80 {
+                out.push((n & 0x7f) as u8 | 0x80);
+                n >>= 7;
+            }
+            out.push(n as u8);
+        }
+        fn header(out: &mut Vec<u8>, fields: &[u8]) {
+            let mut sized = Vec::new();
+            number(&mut sized, fields.len());
+            sized.extend_from_slice(fields);
+            out.extend_from_slice(&crc(&sized).to_le_bytes());
+            out.extend(sized);
+        }
+        let whole: Vec<u8> = parts.concat();
+        for (at, part) in parts.iter().enumerate() {
+            let last = at + 1 == parts.len();
+            let mut out = b"Rar!\x1a\x07\x01\x00".to_vec();
+            // Main header: a volume, with its number after the first.
+            let mut main = vec![1, 0, if at == 0 { 1 } else { 3 }];
+            if at > 0 {
+                number(&mut main, at);
+            }
+            header(&mut out, &main);
+            // File header: data follows; split from the part before, or into the next.
+            let split = if at > 0 { 0x08 } else { 0 } | if last { 0 } else { 0x10 };
+            let mut file = vec![2, 0x02 | split];
+            number(&mut file, part.len());
+            file.push(0x04); // a CRC follows
+            number(&mut file, whole.len());
+            file.push(0); // attributes
+            let sum = if last { crc(&whole) } else { crc(part) };
+            file.extend_from_slice(&sum.to_le_bytes());
+            file.extend([0, 1, 7]); // stored, Unix, name length
+            file.extend_from_slice(b"big.bin");
+            header(&mut out, &file);
+            out.extend_from_slice(part);
+            // End header: whether another volume follows.
+            header(&mut out, &[5, 0, u8::from(!last)]);
+            fs::write(dir.join(format!("set.part{}.rar", at + 1)), out).unwrap();
+        }
+        dir.join("set.part1.rar")
+    }
+
+    #[test]
+    fn fr16_a_split_rar_lists_and_extracts_as_one_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        // A small first part and a large second one: the size check must count the whole set.
+        let (head, tail) = (vec![7_u8; 1000], vec![9_u8; 2 << 20]);
+        let first = split_rar(dir.path(), &[&head, &tail]);
+        let listed = entries(&first, None).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].size, Some((head.len() + tail.len()) as u64));
+        let into = dir.path().join("out");
+        fs::create_dir(&into).unwrap();
+        out(&into, &first, None, &[]).unwrap();
+        let made = fs::read(into.join("set.part1/big.bin")).unwrap();
+        assert_eq!(made, [head, tail].concat());
     }
 }

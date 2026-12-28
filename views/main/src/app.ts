@@ -39,7 +39,7 @@ import {
   SWITCHERS,
   select,
   sortedBy,
-  sortItems,
+  sortedOnce,
   stepped,
   type Tab,
   TILE_SIZES,
@@ -345,7 +345,7 @@ export class BurrowApp extends LitElement {
 
   items(uri = this.tab?.uri): Item[] {
     const listing = uri ? this.listings.get(uri) : undefined;
-    return listing?.items && this.session ? sortItems(listing.items, this.session.sort) : [];
+    return listing?.items && this.session ? sortedOnce(listing.items, this.session.sort) : [];
   }
 
   /** The item keys act on. */

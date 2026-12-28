@@ -107,6 +107,13 @@ impl Roots {
         Ok(path)
     }
 
+    /// The path an address names, with nothing looked up on disk. Only for addresses Burrow
+    /// has just made from its own listing: it does not check where links lead.
+    pub fn path_of(&self, uri: &str) -> Result<PathBuf> {
+        let (root, parts) = self.split(uri)?;
+        Ok(parts.iter().fold(root.path.clone(), |path, p| path.join(p)))
+    }
+
     /// The address of a path under one of the roots (the deepest when roots nest).
     pub fn uri_of(&self, path: &Path) -> Option<String> {
         let root = self
@@ -191,5 +198,15 @@ mod tests {
         assert!(roots.resolve("croft://local/p1/out/new.txt").is_err());
         assert!(roots.resolve_entry("croft://local/p1/out").is_ok());
         assert!(roots.resolve_entry("croft://local/p1/out/x").is_err());
+    }
+
+    #[test]
+    fn nfr1_the_path_of_a_listed_entry_needs_no_look_at_the_disk() {
+        let roots = Roots::new(vec![Root::new("croft://local/p1", "p", "/nowhere")]);
+        assert_eq!(
+            roots.path_of("croft://local/p1/a/b").unwrap(),
+            Path::new("/nowhere").join("a").join("b")
+        );
+        assert!(roots.path_of("croft://local/p1/../x").is_err());
     }
 }
