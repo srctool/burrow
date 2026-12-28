@@ -22,3 +22,9 @@
 - Ruling (M3): on Windows and Linux tags are Burrow's own, so a copy carries none and a file moved outside Burrow loses its tag. Finder tags on macOS both ways.
 - Ruling (M4): entries inside an archive are not previewed or opened until extracted. This replaces the earlier ruling that previews work inside archives. Cost if wrong: extract one entry to a temporary file and preview that, later.
 - Ruling (M4): a RAR's UnRAR licence notice ships as `NOTICES.txt` in every package. Passwords are kept in memory only.
+
+## M5 and M6 (approved by Wiki, 2026-12-28)
+
+- Approved M5 and M6 with the picks in them, the Bloom additions, batch rename as a large dialog inside Burrow, and copying the Find Replace Rename code into Burrow under MPL-2.0.
+- Work that does not need Croft starts now. M6 is released only after 1.0. Sending to nearby devices is a later M7.
+- Task PRs squash-merge into their milestone branch on green CI. `develop`, `main`, releases and 1.0 need Wiki's own yes.
