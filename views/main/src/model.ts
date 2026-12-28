@@ -42,6 +42,8 @@ export interface Session {
   hidden: boolean;
   panel: boolean;
   panelWidth: number;
+  /** The grid's thumbnail size in pixels. */
+  tile: number;
 }
 
 export function newTab(uri: string, view: ViewKind = "list"): Tab {
@@ -56,6 +58,7 @@ export function freshSession(root: string): Session {
     hidden: false,
     panel: true,
     panelWidth: 320,
+    tile: 96,
   };
 }
 
@@ -169,11 +172,22 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
     hidden: Boolean(from.hidden),
     panel: from.panel !== false,
     panelWidth: clampPanel(Number(from.panelWidth) || base.panelWidth),
+    tile: clampTile(Number(from.tile) || base.tile),
   };
 }
 
 export function clampPanel(width: number): number {
   return Math.min(900, Math.max(200, Math.round(width)));
+}
+
+export const TILE_SIZES = { min: 64, max: 256, step: 16 };
+
+export function clampTile(size: number): number {
+  return Math.min(TILE_SIZES.max, Math.max(TILE_SIZES.min, Math.round(size)));
+}
+
+export function tilesPerRow(width: number, tile: number): number {
+  return Math.max(1, Math.floor((width - 16 + 8) / (tile + 24)));
 }
 
 export function go(tab: Tab, uri: string): Tab {

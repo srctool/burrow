@@ -40,3 +40,4 @@
 - M5-5 (#43): the password dialog has "Remember password"; a kept one is tried first and dropped when wrong. A typed password is now checked before it is taken. Tried in the development host with a locked ZIP (it has no keychain); not tried in real Croft.
 - Ruling (M5-5): a sprout declares its secrets' names, so all passwords sit in one, `archive-passwords`, under a hash of each archive's address, at most 1,200 characters (about 30), oldest dropped. Entering a password with the box unticked drops the kept one. Cost if wrong: ask Croft for named entries per archive.
 - To add to the vault's 03 Protocol: `burrow.unlock` now refuses a wrong password.
+- M5-6b (#45): grid view has a thumbnail size slider (64 to 256), kept with the session. Also fixed: the grid counted its tiles by the whole window's width, so tiles ran past the files' side and arrow up and down jumped wrongly. Tried in the development host, not in real Croft.

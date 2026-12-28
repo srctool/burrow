@@ -140,7 +140,7 @@ export const styles = css`
     gap: 8px;
   }
   .tile {
-    width: 112px;
+    width: var(--tile, 112px);
     flex: none;
     display: flex;
     flex-direction: column;
@@ -149,11 +149,14 @@ export const styles = css`
     border-radius: 8px;
   }
   .tile > span {
-    max-width: 104px;
+    max-width: calc(var(--tile, 112px) - 8px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0 2px;
+  }
+  .tile-size {
+    width: 90px;
   }
   .columns {
     flex: 1;
