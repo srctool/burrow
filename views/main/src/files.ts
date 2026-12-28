@@ -206,6 +206,13 @@ export class BurrowFiles extends BurrowApp {
     await this.act(clip.cut ? "burrow.move" : "burrow.copy", { sources: clip.uris, into });
   }
 
+  /** Copies or moves what is selected to the folder on the other side. */
+  private async across(method: "burrow.copy" | "burrow.move"): Promise<void> {
+    const into = this.tab?.split?.other.uri;
+    const sources = this.targets().map((i) => i.uri);
+    if (into && sources.length) await this.act(method, { sources, into });
+  }
+
   private async duplicate(): Promise<void> {
     const into = this.tab?.uri;
     const sources = this.targets().map((i) => i.uri);
@@ -330,6 +337,8 @@ export class BurrowFiles extends BurrowApp {
     }
     if (key === "delete" || (mod && key === "backspace")) return done(this.trash());
     if (key === "f2") return done(this.rename());
+    if (key === "f5" && this.tab?.split) return done(this.across("burrow.copy"));
+    if (key === "f6" && this.tab?.split) return done(this.across("burrow.move"));
     return super.onKey(event);
   }
 

@@ -54,3 +54,8 @@
   - Only one conversion runs at a time, so the side panel and gallery wait while Quick Look plays.
   - Checked in the development host with FFmpeg 9.1: AVI and WMA convert and play, a jump far ahead restarts FFmpeg and lands there, text subtitles show. The remux path is covered by tests only (Chrome plays MKV itself). Not tried in Croft.
   - **Croft need:** programs are looked up on Croft's own `PATH`, and nothing extends it, so on macOS a Croft opened from the Dock is likely not to find a Homebrew FFmpeg (read from the code, not run).
+- M6-2 (#55): split panes (FR-20). Split button, **Split** in the app menu, `mod+\`, `Tab`, `F5`, `F6`; kept per tab, preview panel hidden at first while split.
+  - A click or `Tab` makes a side active; the toolbar, path bar, sidebar, search and preview act on it. Changing side closes open search results.
+  - `Tab` moves focus as usual while a button or link has it.
+  - A narrow side shows name and size only.
+  - Checked in the development host: copy and move across with the conflict dialog, own view per side, close. Not tried in Croft (`F5`/`F6` on a Mac need `fn`).

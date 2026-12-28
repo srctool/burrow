@@ -62,6 +62,11 @@ part = "browse"
 title = "Show Preview"
 
 [[contributes.commands]]
+id = "burrow.split"
+part = "browse"
+title = "Split"
+
+[[contributes.commands]]
 id = "burrow.tags"
 part = "browse"
 title = "Tags…"
@@ -120,6 +125,13 @@ command = "burrow.togglePreview"
 group = "3-show"
 order = 2
 toggle = true
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "burrow.split"
+group = "3-show"
+order = 3
 
 [[contributes.menus]]
 part = "browse"

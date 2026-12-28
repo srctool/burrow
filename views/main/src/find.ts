@@ -216,7 +216,8 @@ export class BurrowFind extends BurrowFiles {
   }
 
   override items(uri = this.tab?.uri): Item[] {
-    return this.found && uri === this.tab?.uri ? this.found.items : super.items(uri);
+    const found = this.drawingOther() ? undefined : this.found;
+    return found && uri === this.tab?.uri ? found.items : super.items(uri);
   }
 
   protected override tools(): unknown {
@@ -279,7 +280,7 @@ export class BurrowFind extends BurrowFiles {
   }
 
   protected override body(): unknown {
-    const found = this.found;
+    const found = this.drawingOther() ? undefined : this.found;
     if (!found) return super.body();
     const title = found.tag ? `Tagged “${found.tag}”` : `Names with “${this.query}”`;
     const note = found.busy ? "still looking…" : found.capped ? "not every folder was read" : "";
@@ -328,7 +329,7 @@ export class BurrowFind extends BurrowFiles {
       (name) =>
         html`<span title=${name}>${this.dot(this.tags.find((t) => t.name === name)?.color ?? 0)}</span>`,
     );
-    if (!this.found) return dots;
+    if (!this.found || this.drawingOther()) return dots;
     const above = parentOf(item.uri, this.rootUris());
     const where = above ? decodeURI(above.replace(/^croft:\/\/[^/]+\/[^/]+\//, "")) : "";
     return html`${dots}<span class="where">${where}</span>`;
