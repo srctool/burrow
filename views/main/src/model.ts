@@ -267,6 +267,18 @@ export function sortItems(items: readonly Item[], sort: Sort): Item[] {
   );
 }
 
+const sorted = new WeakMap<readonly Item[], { order: string; items: Item[] }>();
+
+/** [`sortItems`], kept with the listing until it or the order changes. Don't change the result. */
+export function sortedOnce(items: readonly Item[], sort: Sort): Item[] {
+  const order = `${sort.key} ${sort.down}`;
+  const kept = sorted.get(items);
+  if (kept?.order === order) return kept.items;
+  const made = sortItems(items, sort);
+  sorted.set(items, { order, items: made });
+  return made;
+}
+
 export function extension(name: string): string {
   const at = name.lastIndexOf(".");
   return at <= 0 ? "" : name.slice(at + 1).toLowerCase();

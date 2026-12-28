@@ -330,14 +330,15 @@ impl Service {
 
     /// Each item with its tags and their colours.
     fn tagged_items(&self, roots: &Roots, mut items: Vec<list::Item>) -> Vec<list::Item> {
+        // These come from Burrow's own listing, so there is nothing to check again.
+        let paths: Vec<PathBuf> = items
+            .iter()
+            .map(|item| roots.path_of(&item.uri).unwrap_or_default())
+            .collect();
         let mut store = lock(&self.tags);
-        let mut new = false;
-        for item in &mut items {
-            let Ok(path) = roots.resolve_entry(&item.uri) else {
-                continue;
-            };
-            new |= store.seen(&path);
-            item.tags = store.of(&path);
+        let (new, tags) = store.look_all(&paths);
+        for (item, tags) in items.iter_mut().zip(tags) {
+            item.tags = tags;
         }
         if new {
             save(&store, self.tag_file().as_deref());

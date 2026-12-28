@@ -138,26 +138,74 @@ impl Store {
     }
 
     /// Notes what a walk or a listing saw, so Finder's own tags show in Burrow.
-    #[cfg(target_os = "macos")]
     pub fn seen(&mut self, path: &Path) -> bool {
-        let tags = finder::read(path);
+        self.look(path).0
+    }
+
+    /// [`Self::seen`] and [`Self::of`] in one read of the file.
+    #[cfg(target_os = "macos")]
+    pub fn look(&mut self, path: &Path) -> (bool, Vec<String>) {
+        self.note(path, finder::read(path))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn look(&mut self, path: &Path) -> (bool, Vec<String>) {
+        (false, self.of(path))
+    }
+
+    /// [`Self::look`] at a whole folder. Reading the files is the slow part of a listing, so
+    /// Finder's tags are read on several threads.
+    #[cfg(target_os = "macos")]
+    pub fn look_all(&mut self, paths: &[PathBuf]) -> (bool, Vec<Vec<String>>) {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        let share = paths.len().div_ceil(threads).max(64);
+        let read: Vec<Vec<(String, u8)>> = std::thread::scope(|scope| {
+            let parts: Vec<_> = paths
+                .chunks(share)
+                .map(|part| {
+                    scope.spawn(move || part.iter().map(|p| finder::read(p)).collect::<Vec<_>>())
+                })
+                .collect();
+            // A reader that panicked would leave the rest out of step: none, then.
+            parts
+                .into_iter()
+                .flat_map(|part| part.join().unwrap_or_default())
+                .collect()
+        });
+        let mut new = false;
+        let tags = paths
+            .iter()
+            .zip(read)
+            .map(|(path, found)| {
+                let (changed, listed) = self.note(path, found);
+                new |= changed;
+                listed
+            })
+            .collect();
+        (new, tags)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn look_all(&mut self, paths: &[PathBuf]) -> (bool, Vec<Vec<String>>) {
+        (false, paths.iter().map(|p| self.of(p)).collect())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn note(&mut self, path: &Path, tags: Vec<(String, u8)>) -> (bool, Vec<String>) {
         let mut new = false;
         for (name, color) in &tags {
             new |= self.colors.get(name) != Some(color);
             self.colors.insert(name.clone(), *color);
         }
-        let names: BTreeSet<String> = tags.into_iter().map(|(name, _)| name).collect();
-        if names.is_empty() {
-            return self.files.remove(path).is_some() || new;
+        let listed: Vec<String> = tags.into_iter().map(|(name, _)| name).collect();
+        if listed.is_empty() {
+            new |= self.files.remove(path).is_some();
+            return (new, listed);
         }
+        let names: BTreeSet<String> = listed.iter().cloned().collect();
         new |= self.files.get(path) != Some(&names);
         self.files.insert(path.to_owned(), names);
-        new
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    pub fn seen(&mut self, _: &Path) -> bool {
-        false
+        (new, listed)
     }
 
     fn write(&mut self, path: &Path, names: BTreeSet<String>) -> Result<()> {
@@ -292,6 +340,26 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+
+    #[test]
+    fn nfr1_many_files_are_looked_at_together_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = (0..500).map(|i| dir.path().join(i.to_string())).collect();
+        for path in &paths {
+            fs::write(path, "").unwrap();
+        }
+        let mut store = Store::default();
+        let tagged = [paths[0].clone(), paths[499].clone()];
+        store.change(&tagged, &["Work".into()], &[]).unwrap();
+        let (_, tags) = store.look_all(&paths);
+        assert_eq!(tags.len(), 500);
+        assert_eq!(
+            (&tags[0], &tags[499]),
+            (&store.of(&paths[0]), &store.of(&paths[499]))
+        );
+        assert_eq!(tags[499], ["Work"]);
+        assert!(tags[1].is_empty());
+    }
 
     #[test]
     fn fr13_fr15_a_tag_is_set_follows_a_move_and_is_renamed() {

@@ -26,6 +26,7 @@ import {
   restore,
   SWITCHERS,
   select,
+  sortedOnce,
   sortItems,
   stepped,
   tilesPerRow,
@@ -168,4 +169,16 @@ test("U3: bigger thumbnails mean fewer in a row, and always at least one", () =>
   assert.equal(tilesPerRow(1000, 96), 8);
   assert.equal(tilesPerRow(1000, 256), 3);
   assert.equal(tilesPerRow(50, 256), 1);
+});
+
+test("NFR-1: a folder is sorted once for each order, not at every draw", () => {
+  const items = [item("b"), item("a")];
+  const first = sortedOnce(items, { key: "name", down: false });
+  assert.deepEqual(
+    first.map((i) => i.name),
+    ["a", "b"],
+  );
+  assert.equal(sortedOnce(items, { key: "name", down: false }), first);
+  assert.equal(sortedOnce(items, { key: "name", down: true })[0]?.name, "b");
+  assert.notEqual(sortedOnce([...items], { key: "name", down: false }), first);
 });
