@@ -15,6 +15,8 @@
     "src/passwords.test.ts",
     "src/rename-model.ts",
     "src/rename.test.ts",
+    "src/drag.ts",
+    "src/drag.test.ts",
     "src/media/*.ts"
   ]
 }

@@ -64,3 +64,7 @@
   - The batch is recorded in `rename.json` in Burrow's storage, and a half-done one is put back at the next start.
   - New names and two-stage moves come from Wiki's Find Replace Rename, under MPL-2.0. Fixed on the way: names differing only in case, the crash between stages, numbering order, and a kept name counting as free.
   - Checked in the development host: preview with a taken name, numbering, rename, undo. Not tried in Croft.
+- M6-4 (#57): drag onto folders (FR-22): folder rows and tiles, places, the path bar, tabs and the other side. Drag moves; `Option` (`Ctrl` on Windows and Linux) copies. Paste's conflicts, progress and undo.
+  - Refused: a folder into itself, a move to where it already is, anything into an archive. What is inside an archive is only copied out.
+  - Checked in the development host: real drags onto a folder and to the other side, several at once, the refusals; highlight, copy key and drop on a place by sent events; undo. Not tried in Croft.
+  - **Croft need (Windows):** Croft's window leaves Tauri's `dragDropEnabled` on, and Tauri's docs say HTML5 drag and drop on Windows needs it off, so dragging (and tab reordering) is likely not to work there. Read from the config and docs, not run.
