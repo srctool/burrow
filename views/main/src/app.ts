@@ -36,6 +36,7 @@ import {
   rootOf,
   type Selection,
   type Session,
+  SHOWS,
   type SortKey,
   SWITCHERS,
   select,
@@ -51,6 +52,16 @@ import {
   VIEWS,
   type ViewKind,
 } from "./model.js";
+import { inArchive } from "./passwords.js";
+import {
+  type GridRow,
+  gridRows,
+  rowStep,
+  type Section,
+  sectionsOf,
+  shownIn,
+  shows,
+} from "./sections.js";
 import { styles } from "./styles.js";
 import { icon } from "./thumb.js";
 
@@ -88,6 +99,8 @@ export class BurrowApp extends LitElement {
     quick: { state: true },
     perRow: { state: true },
     failed: { state: true },
+    trees: { state: true },
+    closed: { state: true },
   };
 
   declare private roots: Root[] | undefined;
@@ -97,6 +110,10 @@ export class BurrowApp extends LitElement {
   declare private quick: boolean;
   declare private perRow: number;
   declare private failed: string;
+  /** The folders listed with their subfolders, and the sections that are closed. */
+  declare private trees: Map<string, Listing & { capped?: boolean }>;
+  declare private closed: ReadonlySet<string>;
+  #sectioned: { of: Item[]; key: unknown[]; sections: Section[]; items: Item[] } | undefined;
 
   readonly host = new Host();
   #watches = new Map<string, () => void>();
@@ -125,6 +142,8 @@ export class BurrowApp extends LitElement {
     this.quick = false;
     this.perRow = 6;
     this.failed = "";
+    this.trees = new Map();
+    this.closed = new Set();
   }
 
   override connectedCallback(): void {
@@ -283,32 +302,49 @@ export class BurrowApp extends LitElement {
     return this.roots?.find((r) => r.uri === found);
   }
 
-  /** The folders on screen on both sides. */
-  private onScreen(): Set<string> {
+  /** Whether the side on show is listed with its subfolders: grid and gallery only. */
+  private deep(): boolean {
+    const tab = this.tab;
+    if (!tab?.deep || inArchive(tab.uri)) return false;
+    return tab.view === "grid" || tab.view === "gallery";
+  }
+
+  /** The folders on screen on both sides, and whether each is shown with its subfolders. */
+  private onScreen(): Map<string, boolean> {
+    const found = new Map<string, boolean>();
+    const add = () => {
+      for (const uri of this.folders()) found.set(uri, found.get(uri) === true);
+      if (this.tab && this.deep()) found.set(this.tab.uri, true);
+    };
+    add();
     const other = this.otherSide();
-    return new Set([...this.folders(), ...(other ? this.as(other, () => this.folders()) : [])]);
+    if (other) this.as(other, add);
+    return found;
   }
 
   /** Lists and watches what is on screen, and drops what is not. */
   protected show(): void {
-    const wanted = this.onScreen();
-    for (const [uri, stop] of this.#watches) {
-      if (!wanted.has(uri)) {
+    const wanted = new Map(
+      [...this.onScreen()].map(([uri, deep]) => [`${deep} ${uri}`, { uri, deep }]),
+    );
+    for (const [key, stop] of this.#watches) {
+      if (!wanted.has(key)) {
         stop();
-        this.#watches.delete(uri);
+        this.#watches.delete(key);
       }
     }
-    for (const uri of wanted) {
-      if (this.#watches.has(uri)) continue;
+    for (const [key, { uri, deep }] of wanted) {
+      if (this.#watches.has(key)) continue;
       this.#watches.set(
-        uri,
-        this.host.watch(uri, () => void this.list(uri)),
+        key,
+        this.host.watch(uri, () => void this.list(uri), deep),
       );
       void this.list(uri);
     }
   }
 
   async list(uri: string): Promise<void> {
+    if (this.onScreen().get(uri)) void this.listTree(uri);
     let listing: Listing;
     try {
       listing = await this.host.call<{ items: Item[] }>("burrow.list", {
@@ -322,11 +358,24 @@ export class BurrowApp extends LitElement {
     this.listings = new Map(this.listings).set(uri, listing);
   }
 
+  private async listTree(uri: string): Promise<void> {
+    let tree: Listing & { capped?: boolean };
+    try {
+      tree = await this.host.call<{ items: Item[]; capped: boolean }>("burrow.tree", {
+        uri,
+        hidden: this.session?.hidden ?? false,
+      });
+    } catch (error) {
+      tree = { error: message(error) };
+    }
+    this.trees = new Map(this.trees).set(uri, tree);
+  }
+
   /** A folder that couldn't be listed; later features may offer a way in. */
   protected unlisted(_uri: string, _error: unknown): void {}
 
   refresh(): void {
-    for (const uri of this.onScreen()) void this.list(uri);
+    for (const uri of this.onScreen().keys()) void this.list(uri);
   }
 
   /** Keeps a change to the session, and saves it shortly after. */
@@ -421,8 +470,40 @@ export class BurrowApp extends LitElement {
   }
 
   items(uri = this.tab?.uri): Item[] {
+    const tab = this.tab;
+    const media = uri === tab?.uri && (tab?.view === "grid" || tab?.view === "gallery");
+    if (media && (tab.show || this.deep())) return this.sectioned().items;
     const listing = uri ? this.listings.get(uri) : undefined;
     return listing?.items && this.session ? sortedOnce(listing.items, this.session.sort) : [];
+  }
+
+  /** What the grid and gallery show when filtered or with subfolders, kept until that changes. */
+  private sectioned(): { sections: Section[]; items: Item[] } {
+    const tab = this.tab;
+    const deep = this.deep();
+    const listing = tab && (deep ? this.trees : this.listings).get(tab.uri);
+    if (!tab || !listing?.items || !this.session) return { sections: [], items: [] };
+    const sorted = sortedOnce(listing.items, this.session.sort);
+    const key = [tab.show, deep, this.closed];
+    const kept = this.#sectioned;
+    if (kept?.of === sorted && key.every((part, i) => part === kept.key[i])) return kept;
+    const shown = sorted.filter((i) => shows(i, tab.show));
+    const sections = deep ? sectionsOf(shown, tab.uri) : [];
+    const items = deep ? shownIn(sections, this.closed) : shown;
+    this.#sectioned = { of: sorted, key, sections, items };
+    return this.#sectioned;
+  }
+
+  /** The grid's rows when it has sections; a later feature can take the grid over. */
+  protected grouped(): GridRow[] | undefined {
+    if (this.tab?.view !== "grid" || !this.deep()) return undefined;
+    return gridRows(this.sectioned().sections, this.perRow, this.closed);
+  }
+
+  private fold(uri: string): void {
+    const closed = new Set(this.closed);
+    if (!closed.delete(uri)) closed.add(uri);
+    this.closed = closed;
   }
 
   /** The item keys act on. */
@@ -467,7 +548,12 @@ export class BurrowApp extends LitElement {
 
   protected move(step: number, extend: boolean): void {
     const order = this.items().map((i) => i.uri);
-    const next = stepped(order, this.selection.focus, step);
+    // Up and down in sections go by the rows as drawn, which needn't be full.
+    const rows = this.grouped()?.map((r) => ("tiles" in r ? r.tiles.map((i) => i.uri) : []));
+    const next =
+      rows && Math.abs(step) === this.perRow
+        ? rowStep(rows, this.selection.focus, step < 0 ? -1 : 1)
+        : stepped(order, this.selection.focus, step);
     if (!next) return;
     this.selection = extend
       ? { uris: new Set([...this.selection.uris, next]), focus: next }
@@ -476,7 +562,8 @@ export class BurrowApp extends LitElement {
       const side = this.renderRoot.querySelector(".pane.on") ?? this.renderRoot;
       const list = side.querySelector("lit-virtualizer");
       const at = order.indexOf(next);
-      const row = this.tab?.view === "grid" ? Math.floor(at / this.perRow) : at;
+      let row = this.tab?.view === "grid" ? Math.floor(at / this.perRow) : at;
+      if (rows) row = rows.findIndex((r) => r.includes(next));
       list?.element(row)?.scrollIntoView({ block: "nearest" });
       side
         .querySelector(`[data-uri="${CSS.escape(next)}"]`)
@@ -647,6 +734,7 @@ export class BurrowApp extends LitElement {
             />`
           : nothing
       }
+      ${this.mediaTools(tab)}
       ${this.tools()}
       ${VIEWS.map(
         (view, i) => html`<button
@@ -685,6 +773,37 @@ export class BurrowApp extends LitElement {
         ◧
       </button>
     </div>`;
+  }
+
+  /** What grid and gallery show (FR-23). */
+  private mediaTools(tab: Tab): unknown {
+    if (tab.view !== "grid" && tab.view !== "gallery") return nothing;
+    return html`${
+      inArchive(tab.uri)
+        ? nothing
+        : html`<button
+            aria-pressed=${tab.deep === true}
+            @click=${() => this.change({ ...tab, deep: !tab.deep })}
+          >
+            Include subfolders
+          </button>`
+    }
+      <select
+        aria-label="Show"
+        @change=${(e: Event) => {
+          const picked = e.target as HTMLSelectElement;
+          const show = SHOWS.find((s) => s === picked.value);
+          const { show: _before, ...rest } = tab;
+          this.change(show ? { ...rest, show } : rest);
+          // The keys go back to the files.
+          picked.blur();
+        }}
+      >
+        <option value="" ?selected=${!tab.show}>All</option>
+        <option value="images" ?selected=${tab.show === "images"}>Images</option>
+        <option value="videos" ?selected=${tab.show === "videos"}>Videos</option>
+        <option value="audio" ?selected=${tab.show === "audio"}>Audio</option>
+      </select>`;
   }
 
   /** Buttons added between the path bar and the view switch. */
@@ -822,9 +941,12 @@ export class BurrowApp extends LitElement {
   }
 
   protected gridView(items: Item[]) {
-    const rows: Item[][] = [];
-    for (let at = 0; at < items.length; at += this.perRow) {
-      rows.push(items.slice(at, at + this.perRow));
+    let rows: GridRow[] | undefined = this.grouped();
+    if (!rows) {
+      rows = [];
+      for (let at = 0; at < items.length; at += this.perRow) {
+        rows.push({ tiles: items.slice(at, at + this.perRow) });
+      }
     }
     const size = this.session?.tile ?? 96;
     return html`<lit-virtualizer
@@ -834,17 +956,33 @@ export class BurrowApp extends LitElement {
       aria-multiselectable="true"
       style=${styleMap({ "--thumb": `${size}px`, "--tile": `${size + 16}px` })}
       .items=${rows}
-      .renderItem=${this.bound(
-        (row: Item[]) =>
-          html`<div class="tiles">
-            ${repeat(
-              row,
-              (i) => i.uri,
-              this.bound((i: Item) => this.tile(i)),
-            )}
-          </div>`,
+      .renderItem=${this.bound((row: GridRow) =>
+        "tiles" in row
+          ? html`<div class="tiles">
+              ${repeat(
+                row.tiles,
+                (i) => i.uri,
+                this.bound((i: Item) => this.tile(i)),
+              )}
+            </div>`
+          : this.sectionHead(row.head, row.closed),
       )}
     ></lit-virtualizer>`;
+  }
+
+  private sectionHead(section: Section, closed: boolean) {
+    // The top section of an opened folder goes by the name the path bar gives it.
+    const root = this.rootFor(section.uri);
+    const atRoot = root && !section.name && root.uri.replace(/\/$/, "") === section.uri;
+    const name = atRoot ? root.name : section.name || nameOf(section.uri);
+    return html`<button
+      class="section"
+      aria-expanded=${!closed}
+      @click=${() => this.fold(section.uri)}
+    >
+      ${closed ? "▸" : "▾"} ${name}
+      <span>${section.items.length}</span>
+    </button>`;
   }
 
   private columnsView() {
@@ -909,8 +1047,21 @@ export class BurrowApp extends LitElement {
       </div>`;
     }
     if (tab.view === "columns") return this.columnsView();
+    const deep = this.deep();
+    if (deep) {
+      const tree = this.trees.get(tab.uri);
+      if (!tree) return html`<p class="empty">Loading…</p>`;
+      if (tree.error) return html`<p class="empty">${tree.error}</p>`;
+    }
     const items = this.items();
-    if (!items.length) return html`<p class="empty">This folder is empty</p>`;
+    // Closed sections leave nothing to show, but their headings stay.
+    const closedOnly = deep && tab.view === "grid" && this.sectioned().sections.length;
+    if (!items.length && !closedOnly) {
+      const nothingKind = tab.show && (tab.view === "grid" || tab.view === "gallery");
+      return html`<p class="empty">
+        ${nothingKind ? "Nothing here matches the filter" : "This folder is empty"}
+      </p>`;
+    }
     if (tab.view === "grid") return this.gridView(items);
     if (tab.view === "gallery") return this.galleryView(items);
     return this.listView(items);
@@ -1028,6 +1179,7 @@ export class BurrowApp extends LitElement {
     }
     if (!this.session) return html`<p class="empty">Loading…</p>`;
     const chosen = this.selected().length;
+    const capped = this.deep() && this.trees.get(this.tab?.uri ?? "")?.capped;
     return html`${this.tabBar()}${this.toolBar()}
       <div class="main">
         <nav aria-label="Places">${this.sidebar()}</nav>
@@ -1050,7 +1202,7 @@ export class BurrowApp extends LitElement {
       </div>
       ${this.footer()}
       <div class="status" role="status">
-        ${this.failed || `${this.items().length} ${this.items().length === 1 ? "item" : "items"}${chosen ? `, ${chosen} selected` : ""}`}
+        ${this.failed || `${this.items().length} ${this.items().length === 1 ? "item" : "items"}${chosen ? `, ${chosen} selected` : ""}${capped ? ", only the first 10,000 files are shown" : ""}`}
       </div>
       ${this.quickLook()}${this.overlays()}`;
   }

@@ -61,8 +61,13 @@ export const styles = css`
     background: var(--camo-color-surface-raised, ButtonFace);
     font-weight: 600;
   }
+  /* A narrow window wraps the buttons rather than hide where you are. */
+  .bar[role="toolbar"] {
+    flex-wrap: wrap;
+  }
   .crumbs {
     flex: 1;
+    min-width: 140px;
     display: flex;
     overflow: hidden;
     white-space: nowrap;
@@ -176,6 +181,19 @@ export const styles = css`
     text-align: left;
     padding: 0;
     opacity: 0.7;
+  }
+  .section {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-weight: 600;
+  }
+  .section span {
+    opacity: 0.6;
+    font-weight: 400;
   }
   .tiles {
     display: flex;

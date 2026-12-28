@@ -28,6 +28,7 @@ use crate::jobs::Jobs;
 pub const METHODS: &[&str] = &[
     "burrow.roots",
     "burrow.list",
+    "burrow.tree",
     "burrow.info",
     "burrow.read",
     "burrow.session.get",
@@ -60,6 +61,8 @@ pub const METHODS: &[&str] = &[
 
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
 pub const READ_MAX: u64 = 1 << 20;
+/// More files than this in one folder's tree are not shown.
+const TREE_MAX: usize = 10_000;
 const SESSION_MAX: usize = 256 * 1024;
 
 #[derive(Default)]
@@ -419,6 +422,13 @@ impl Service {
                 }
                 let items = list::folder(&roots, &path, p.hidden)?;
                 Ok(json!({ "items": self.tagged_items(&roots, items) }))
+            }
+            "burrow.tree" => {
+                let p: ListParams = params(args)?;
+                let roots = self.roots();
+                let path = roots.resolve(&p.uri)?;
+                let (items, capped) = list::tree(&roots, &path, p.hidden, TREE_MAX)?;
+                Ok(json!({ "items": self.tagged_items(&roots, items), "capped": capped }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;

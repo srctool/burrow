@@ -68,3 +68,9 @@
   - Refused: a folder into itself, a move to where it already is, anything into an archive. What is inside an archive is only copied out.
   - Checked in the development host: real drags onto a folder and to the other side, several at once, the refusals; highlight, copy key and drop on a place by sent events; undo. Not tried in Croft.
   - **Croft need (Windows):** Croft's window leaves Tauri's `dragDropEnabled` on, and Tauri's docs say HTML5 drag and drop on Windows needs it off, so dragging (and tab reordering) is likely not to work there. Read from the config and docs, not run.
+- M6-7 (#60): media view (FR-23). **Include subfolders** and a type filter in the toolbar, for grid and gallery; kept per tab.
+  - Sidecar: `burrow.tree {uri, hidden} → {items, capped}` (files only, no linked folders, no `node_modules`/`.git`/`target`, 10,000 at most) and `burrow.video {uri} → {image?, durationMs?}`. For the vault's `03 - Protocol`.
+  - Sections collapse; a closed one is not kept after the view closes. A type filter hides folders too.
+  - Video tiles: one FFmpeg frame, play badge, length; two at a time. Not kept on disk, so a restart makes them again. Without FFmpeg, the plain icon.
+  - The toolbar now wraps in a narrow window, so the path stays readable.
+  - Checked in the development host with generated files: sections, closing one, arrows, gallery, each filter, video tiles. The host reports no file changes, so refresh when a subfolder changes is untested. Not tried in Croft.

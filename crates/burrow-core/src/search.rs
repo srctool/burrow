@@ -15,7 +15,7 @@ const MAX_NAMES: usize = 1_000_000;
 const SAVED: &str = "burrow-index 1";
 
 /// Trees that are machine-made and huge aren't what a person looks for.
-fn skipped(name: &str) -> bool {
+pub(crate) fn skipped(name: &str) -> bool {
     ["node_modules", ".git", "target"]
         .iter()
         .any(|s| name.eq_ignore_ascii_case(s))

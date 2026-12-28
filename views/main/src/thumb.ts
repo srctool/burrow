@@ -2,10 +2,11 @@
 // Copyright (C) 2026 Burrow contributors
 
 /** An item's picture: a thumbnail from Croft for images, an icon for everything else. */
-import { css, html, LitElement, type PropertyValues } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 
 import type { Host } from "./host.js";
 import { type Item, kindByName, previewKind } from "./model.js";
+import { formatLength } from "./sections.js";
 
 export function icon(item: Item): string {
   if (item.kind === "folder") return "📁";
@@ -21,6 +22,7 @@ export class BurrowThumb extends LitElement {
     item: { attribute: false },
     large: { attribute: false },
     url: { state: true },
+    length: { state: true },
   };
 
   declare item: Item;
@@ -28,6 +30,7 @@ export class BurrowThumb extends LitElement {
   declare large: boolean;
   declare host: Host;
   declare private url: string | undefined;
+  declare private length: string | undefined;
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("item") && !changed.has("large")) return;
@@ -35,7 +38,18 @@ export class BurrowThumb extends LitElement {
     const before = changed.get("item") as Item | undefined;
     const same = before?.uri === item.uri && before.modified === item.modified;
     if (same && !changed.has("large")) return;
-    if (!changed.has("large")) this.url = undefined;
+    if (!changed.has("large")) {
+      this.url = undefined;
+      this.length = undefined;
+    }
+    if (previewKind(item) === "video") {
+      void this.host.video(item.uri, item.modified).then((video) => {
+        if (this.item.uri !== item.uri) return;
+        this.url = video.image && `data:image/png;base64,${video.image}`;
+        this.length = video.durationMs === undefined ? undefined : formatLength(video.durationMs);
+      });
+      return;
+    }
     if (previewKind(item) !== "image") return;
     void this.host.image(item.uri, this.large ? "carousel" : "grid", item.modified).then((url) => {
       // The virtualizer may have given this element another item by now.
@@ -44,9 +58,12 @@ export class BurrowThumb extends LitElement {
   }
 
   override render() {
-    return this.url
+    const picture = this.url
       ? html`<img src=${this.url} alt="" draggable="false" />`
       : html`<span aria-hidden="true">${icon(this.item)}</span>`;
+    if (previewKind(this.item) !== "video" || !this.url) return picture;
+    return html`${picture}<b class="play" aria-hidden="true">▶</b>
+      ${this.length ? html`<b class="length">${this.length}</b>` : nothing}`;
   }
 
   static override styles = css`
@@ -58,6 +75,23 @@ export class BurrowThumb extends LitElement {
       height: var(--thumb, 96px);
       font-size: calc(var(--thumb, 96px) * 0.6);
       line-height: 1;
+      position: relative;
+    }
+    b {
+      position: absolute;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgb(0 0 0 / 60%);
+      color: #fff;
+      font: 11px/1.2 sans-serif;
+    }
+    .play {
+      left: 4px;
+      bottom: 4px;
+    }
+    .length {
+      right: 4px;
+      bottom: 4px;
     }
     img {
       max-width: 100%;
