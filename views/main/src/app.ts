@@ -585,6 +585,7 @@ export class BurrowApp extends LitElement {
         (tab, i) => html`<span
           class="tab ${i === session.active ? "on" : ""}"
           draggable="true"
+          data-drop-on=${tab.uri}
           @dragstart=${(e: DragEvent) => e.dataTransfer?.setData("text/burrow-tab", String(i))}
           @dragover=${(e: DragEvent) => e.preventDefault()}
           @drop=${(e: DragEvent) => {
@@ -621,6 +622,7 @@ export class BurrowApp extends LitElement {
             ? crumbs(tab.uri, root.uri, root.name).map(
                 (c, i) =>
                   html`${i ? html`<span>/</span>` : nothing}<button
+                      data-drop-on=${c.uri}
                       @click=${() => this.navigate(c.uri)}
                     >${c.name}</button>`,
               )
@@ -695,6 +697,7 @@ export class BurrowApp extends LitElement {
       ${this.roots?.map(
         (root) => html`<button
           title=${root.name}
+          data-drop-on=${root.uri}
           class=${this.tab && this.rootFor(this.tab.uri)?.uri === root.uri ? "selected" : ""}
           @click=${() => this.navigate(root.uri)}
           @auxclick=${() => this.addTab(root.uri)}
@@ -727,6 +730,8 @@ export class BurrowApp extends LitElement {
       role="option"
       aria-selected=${chosen}
       data-uri=${item.uri}
+      draggable="true"
+      data-drop-on=${this.dropOnto(item)}
       @click=${on.click}
       @dblclick=${on.open}
       @contextmenu=${on.menu}
@@ -747,12 +752,19 @@ export class BurrowApp extends LitElement {
       role="option"
       aria-selected=${chosen}
       data-uri=${item.uri}
+      draggable="true"
+      data-drop-on=${this.dropOnto(item)}
       @click=${on.click}
       @dblclick=${on.open}
       @contextmenu=${on.menu}
     >
       <span>${icon(item)}</span><span>${item.name} ${this.marks(item)}</span>
     </div>`;
+  }
+
+  /** The folder a drop on this item goes into. */
+  private dropOnto(item: Item): string | typeof nothing {
+    return item.kind === "folder" && !item.inside ? item.uri : nothing;
   }
 
   /** Extra marks after a name. */
@@ -770,6 +782,8 @@ export class BurrowApp extends LitElement {
       aria-label=${item.name}
       title=${item.name}
       data-uri=${item.uri}
+      draggable="true"
+      data-drop-on=${this.dropOnto(item)}
       @click=${on.click}
       @dblclick=${on.open}
       @contextmenu=${on.menu}
@@ -846,6 +860,7 @@ export class BurrowApp extends LitElement {
               class="row ${item.uri === trail ? "trail" : ""}"
               role="option"
               aria-selected=${item.uri === trail}
+              data-drop-on=${this.dropOnto(item)}
               @click=${() => {
                 if (item.kind === "file") {
                   this.navigate(uri);
@@ -913,6 +928,8 @@ export class BurrowApp extends LitElement {
           class="pane ${active ? "on" : ""}"
           aria-label="${side ? "Right" : "Left"} side"
           aria-current=${active}
+          data-side=${side}
+          data-drop-on=${(active ? this.tab : split.other)?.uri ?? nothing}
           @pointerdown=${() => this.activateSide(side)}
         >
           ${this.as(active ? undefined : other, () => html`${this.paneHead()}${this.body()}`)}

@@ -5,6 +5,7 @@
 import { type CSSResultGroup, css, html, nothing } from "lit";
 
 import { BurrowApp } from "./app.js";
+import { copyKey, type Drop, dropOn } from "./drag.js";
 import { message } from "./host.js";
 import { formatDate, formatSize, type Item } from "./model.js";
 import "./rename.js";
@@ -54,11 +55,16 @@ export interface Ask {
 }
 
 const POLL = 250;
+const MAC = navigator.userAgent.includes("Mac");
 
 export class BurrowFiles extends BurrowApp {
   static override styles: CSSResultGroup = [
     styles,
     css`
+      [data-drop] {
+        outline: 2px solid var(--camo-color-accent, Highlight);
+        outline-offset: -2px;
+      }
       .menu {
         position: fixed;
         z-index: 20;
@@ -130,6 +136,10 @@ export class BurrowFiles extends BurrowApp {
   declare private renaming: string[] | undefined;
 
   #polling: ReturnType<typeof setTimeout> | undefined;
+  /** What is being dragged, and the side it was taken from. */
+  #dragged: { items: Item[]; side: string | undefined } | undefined;
+  /** The target that is highlighted. */
+  #over: Element | undefined;
   #away = (event: Event) => {
     const path = event.composedPath() as HTMLElement[];
     if (!path.some((t) => t.classList?.contains("menu"))) this.menuAt = undefined;
@@ -143,6 +153,13 @@ export class BurrowFiles extends BurrowApp {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("pointerdown", this.#away);
+    // One listener each for every row, tile, place, tab and side.
+    const root = this.renderRoot;
+    root.addEventListener("dragstart", this.#lift);
+    root.addEventListener("dragover", this.#hover);
+    root.addEventListener("drop", this.#land);
+    root.addEventListener("dragend", this.#settle);
+    root.addEventListener("dragleave", this.#leave);
   }
 
   override disconnectedCallback(): void {
@@ -150,6 +167,74 @@ export class BurrowFiles extends BurrowApp {
     window.removeEventListener("pointerdown", this.#away);
     clearTimeout(this.#polling);
   }
+
+  #lift = (event: Event) => {
+    const path = event.composedPath() as HTMLElement[];
+    const uri = path.find((t) => t.dataset?.uri && t.draggable)?.dataset.uri;
+    if (!uri) return;
+    // Dragging what isn't selected takes it alone.
+    if (!this.selected().some((i) => i.uri === uri)) this.choose(uri);
+    const items = this.selected();
+    const side = path.find((t) => t.dataset?.side)?.dataset.side;
+    this.#dragged = { items, side };
+    const data = (event as DragEvent).dataTransfer;
+    if (!data) return;
+    // A drag doesn't start without something on it.
+    data.setData("text/burrow-items", items.map((i) => i.uri).join("\n"));
+    data.effectAllowed = "copyMove";
+  };
+
+  /** The target under the pointer, and what a drop there would do. */
+  private dropAt(event: DragEvent): { target: Element; into: string; drop: Drop } | undefined {
+    if (!this.#dragged) return undefined;
+    const target = (event.composedPath() as HTMLElement[]).find((t) => t.dataset?.dropOn);
+    const into = target?.dataset.dropOn;
+    if (!target || !into) return undefined;
+    // The side the drag came from is no target of its own, only the folders in it.
+    if (target.dataset.side !== undefined && target.dataset.side === this.#dragged.side) {
+      return undefined;
+    }
+    const drop = dropOn(this.#dragged.items, into, copyKey(event, MAC));
+    return drop && { target, into, drop };
+  }
+
+  private highlight(target: Element | undefined): void {
+    if (target === this.#over) return;
+    this.#over?.removeAttribute("data-drop");
+    target?.setAttribute("data-drop", "");
+    this.#over = target;
+  }
+
+  #hover = (event: Event) => {
+    if (!this.#dragged) return;
+    const e = event as DragEvent;
+    const at = this.dropAt(e);
+    this.highlight(at?.target);
+    if (at) e.preventDefault();
+    // The tabs take every drag, for their own reordering, so a refusal has to be said too.
+    if (e.dataTransfer) e.dataTransfer.dropEffect = at?.drop.method ?? "none";
+  };
+
+  #leave = (event: Event) => {
+    const to = (event as DragEvent).relatedTarget as Node | null;
+    if (!to || !this.#over?.contains(to)) this.highlight(undefined);
+  };
+
+  #land = (event: Event) => {
+    const at = this.dropAt(event as DragEvent);
+    if (!at) return;
+    event.preventDefault();
+    this.#settle();
+    void this.act(at.drop.method === "move" ? "burrow.move" : "burrow.copy", {
+      sources: at.drop.sources,
+      into: at.into,
+    });
+  };
+
+  #settle = () => {
+    this.highlight(undefined);
+    this.#dragged = undefined;
+  };
 
   protected override async start(): Promise<void> {
     await super.start();
