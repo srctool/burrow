@@ -99,7 +99,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "burrow-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bale-core",
  "objc2",
@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "burrow-sidecar"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bale-core",
  "base64 0.22.1",
@@ -233,8 +233,8 @@ dependencies = [
 
 [[package]]
 name = "croft-protocol"
-version = "0.8.1"
-source = "git+https://github.com/srctool/croft?tag=v0.8.1#56bbb27c7e488846a07c2d823d52ebec94cfb2dd"
+version = "0.10.0"
+source = "git+https://github.com/srctool/croft?tag=v0.10.0#46b1d65890a7b28438354ac461fba015bc4daa44"
 dependencies = [
  "bytes",
  "semver",
@@ -849,8 +849,8 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "srctool-sprout"
-version = "0.8.1"
-source = "git+https://github.com/srctool/croft?tag=v0.8.1#56bbb27c7e488846a07c2d823d52ebec94cfb2dd"
+version = "0.10.0"
+source = "git+https://github.com/srctool/croft?tag=v0.10.0#46b1d65890a7b28438354ac461fba015bc4daa44"
 dependencies = [
  "croft-protocol",
  "futures-util",

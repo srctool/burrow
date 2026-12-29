@@ -3,7 +3,9 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
+import { isGeneral, openFolder, projectOf } from "./folders.js";
 import "./preview.js";
+import { applyTheme } from "./theme.js";
 import "./thumb.js";
 
 import { type CSSResultGroup, html, LitElement, nothing } from "lit";
@@ -64,6 +66,7 @@ export class BurrowApp extends LitElement {
   static override styles: CSSResultGroup = styles;
   static override properties = {
     roots: { state: true },
+    general: { state: true },
     session: { state: true },
     listings: { state: true },
     selection: { state: true },
@@ -73,6 +76,8 @@ export class BurrowApp extends LitElement {
   };
 
   declare private roots: Root[] | undefined;
+  /** A general field: Burrow opens and closes folders itself. */
+  declare private general: boolean;
   declare private session: Session | undefined;
   declare private listings: Map<string, Listing>;
   declare private selection: Selection;
@@ -97,16 +102,13 @@ export class BurrowApp extends LitElement {
     this.quick = false;
     this.perRow = 6;
     this.failed = "";
+    this.general = false;
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
-    this.host.onTheme((tokens) => {
-      for (const [name, value] of Object.entries(tokens)) {
-        if (name.startsWith("--camo-")) document.documentElement.style.setProperty(name, value);
-      }
-    });
+    this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
   }
 
@@ -120,14 +122,43 @@ export class BurrowApp extends LitElement {
   protected async start(): Promise<void> {
     try {
       await this.host.client.ready;
+      this.general = await isGeneral((method, params) => this.host.request(method, params));
       const { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
       this.roots = roots;
       const first = roots[0];
-      if (!first) return;
+      if (!first) {
+        // The last folder was closed: nothing is left to show or watch.
+        this.session = undefined;
+        this.show();
+        return;
+      }
       const uris = roots.map((r) => r.uri);
       const kept = await this.host.call<{ session: unknown }>("burrow.session.get");
       this.session = restore(kept.session, uris) ?? freshSession(first.uri);
       this.show();
+    } catch (error) {
+      this.failed = message(error);
+    }
+  }
+
+  /** Picks a folder in Croft's picker and shows it (general field). */
+  private async addFolder(): Promise<void> {
+    try {
+      const id = await openFolder((method, params) => this.host.request(method, params));
+      if (!id) return;
+      this.failed = "";
+      await this.start();
+      const root = this.roots?.find((r) => projectOf(r.uri) === id);
+      if (root) this.navigate(root.uri);
+    } catch (error) {
+      this.failed = message(error);
+    }
+  }
+
+  private async closeFolder(uri: string): Promise<void> {
+    try {
+      await this.host.request("projects.close", { projectId: projectOf(uri) });
+      await this.start();
     } catch (error) {
       this.failed = message(error);
     }
@@ -502,15 +533,31 @@ export class BurrowApp extends LitElement {
   protected places() {
     return html`<h2>Places</h2>
       ${this.roots?.map(
-        (root) => html`<button
+        (root) => html`<div class="place"><button
           title=${root.name}
           class=${this.tab && this.rootFor(this.tab.uri)?.uri === root.uri ? "selected" : ""}
           @click=${() => this.navigate(root.uri)}
           @auxclick=${() => this.addTab(root.uri)}
         >
           📁 ${root.name}
-        </button>`,
-      )}`;
+        </button>${
+          this.general
+            ? html`<button
+                class="close"
+                aria-label="Close ${root.name}"
+                title="Close folder"
+                @click=${() => this.closeFolder(root.uri)}
+              >
+                ×
+              </button>`
+            : nothing
+        }</div>`,
+      )}
+      ${
+        this.general
+          ? html`<button @click=${() => this.addFolder()}>Open folder…</button>`
+          : nothing
+      }`;
   }
 
   /** What a click, double click and right click do on an item. */
@@ -764,6 +811,13 @@ export class BurrowApp extends LitElement {
 
   override render() {
     if (this.failed && !this.session) return html`<p class="empty">${this.failed}</p>`;
+    if (this.roots?.length === 0 && this.general) {
+      return html`<div class="empty">
+        <p>No folder is open.</p>
+        <button @click=${() => this.addFolder()}>Open folder…</button>
+        ${this.failed ? html`<p role="status">${this.failed}</p>` : nothing}
+      </div>`;
+    }
     if (this.roots?.length === 0) {
       return html`<div class="empty">
         <p>No folder is open.</p>

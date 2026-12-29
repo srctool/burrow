@@ -58,7 +58,7 @@ sidecar.stdout.on("data", (chunk) => {
   }
 });
 await request("initialize", {
-  apiVersion: "0.8.1",
+  apiVersion: "0.10.0",
   sprout: { id: "srctool.burrow", version: "0.1.0" },
   field: { id: "dev" },
   device: { id: "local" },
@@ -84,18 +84,32 @@ const PAGE = `<!doctype html><title>Burrow dev host</title>
 <style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style>
 <iframe src="/app/index.html"></iframe><script src="/host.js"></script>`;
 
+// DARK=1 sends Croft's dark surface colours; GENERAL=1 plays a general field.
+const THEME = process.env.DARK
+  ? {
+      "--camo-color-surface": "#141218",
+      "--camo-color-surface-container-high": "#2b2930",
+      "--camo-color-on-surface": "#e6e0e9",
+      "--camo-color-outline-variant": "#49454f",
+      "--camo-color-primary": "#d0bcff",
+      "--camo-color-on-primary": "#381e72",
+    }
+  : {};
+const MODE = process.env.GENERAL ? "general" : "project";
+
 const SCRIPT = `
 const frame = document.querySelector("iframe");
 const post = (m) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...m }, "*");
 frame.addEventListener("load", () => post({ id: "init", method: "initialize", params: {
-  apiVersion: "0.8.1", sprout: { id: "srctool.burrow", version: "0.1.0" },
-  field: { id: "dev" }, device: { id: "local" }, locale: "en", theme: {} } }));
+  apiVersion: "0.10.0", sprout: { id: "srctool.burrow", version: "0.1.0" },
+  field: { id: "dev" }, device: { id: "local" }, locale: "en", theme: ${JSON.stringify(THEME)} } }));
 addEventListener("message", async (event) => {
   const { id, method, params } = event.data ?? {};
   if (event.source !== frame.contentWindow || !method || id === undefined) return;
   const file = () => "/file?uri=" + encodeURIComponent(params.uri);
   if (method === "fs.streamUrl") return post({ id, result: { url: file() } });
   if (method === "fs.imageUrl") return post({ id, result: { state: "ready", url: file() } });
+  if (method === "fields.current") return post({ id, result: { mode: "${MODE}" } });
   if (method === "fs.watch") return post({ id, result: { watchId: "w" + id } });
   if (method !== "sidecar.call") { console.log("host", method, JSON.stringify(params)); return post({ id, result: {} }); }
   const answer = await (await fetch("/rpc", { method: "POST", body: JSON.stringify(params) })).json();
