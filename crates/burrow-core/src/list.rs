@@ -145,6 +145,59 @@ pub fn tree(roots: &Roots, path: &Path, hidden: bool, most: usize) -> Result<(Ve
     Ok((files, false))
 }
 
+/// One folder of the tree and how many files are directly in it (FR-26).
+#[derive(Debug, Serialize)]
+pub struct Folder {
+    pub uri: String,
+    pub name: String,
+    pub files: u32,
+}
+
+/// `path` and every folder below it, nearest first, at most `most`; the flag says there were more.
+/// The same folders are passed over as in [`tree`].
+pub fn folders(
+    roots: &Roots,
+    path: &Path,
+    hidden: bool,
+    most: usize,
+) -> Result<(Vec<Folder>, bool)> {
+    let top = item(roots, path);
+    let listed =
+        fs::read_dir(path).map_err(|e| Error::io("burrow-browse-list-failed", path, &e))?;
+    let mut found: Vec<Folder> = Vec::new();
+    let mut waiting = VecDeque::new();
+    let mut reading = top.map(|top| (top, Some(listed)));
+    while let Some((folder, entries)) = reading.take() {
+        if found.len() >= most {
+            return Ok((found, true));
+        }
+        let mut files = 0;
+        for entry in entries.into_iter().flatten().flatten() {
+            let Some(inside) = item(roots, &entry.path()) else {
+                continue;
+            };
+            if inside.hidden && !hidden {
+                continue;
+            }
+            if inside.kind != EntryKind::Folder {
+                files += 1;
+            } else if !inside.link && !crate::search::skipped(&inside.name) {
+                waiting.push_back((inside, entry.path()));
+            }
+        }
+        found.push(Folder {
+            uri: folder.uri,
+            name: folder.name,
+            files,
+        });
+        // A folder below that can't be read is shown, with nothing in it.
+        reading = waiting
+            .pop_front()
+            .map(|(next, path)| (next, fs::read_dir(path).ok()));
+    }
+    Ok((found, false))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -219,5 +272,32 @@ mod tests {
         fs::write(dir.path().join("a.png"), "x").unwrap();
         let roots = Roots::new(vec![Root::new("croft://local/p1", "p", dir.path())]);
         assert_eq!(tree(&roots, dir.path(), false, 100).unwrap().0.len(), 1);
+    }
+
+    #[test]
+    fn fr26_the_folders_are_listed_with_how_many_files_each_has() {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["a/deep", "empty", ".hidden", "node_modules"] {
+            fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        for file in ["top.png", "a/one.png", "a/two.txt", "a/.dot", "a/deep/x"] {
+            fs::write(dir.path().join(file), "x").unwrap();
+        }
+        let roots = Roots::new(vec![Root::new("croft://local/p1", "p", dir.path())]);
+        let (found, capped) = folders(&roots, dir.path(), false, 100).unwrap();
+        let mut seen: Vec<(&str, u32)> = found.iter().map(|f| (f.uri.as_str(), f.files)).collect();
+        seen.sort_unstable();
+        assert_eq!(
+            seen,
+            [
+                ("croft://local/p1/", 1),
+                ("croft://local/p1/a", 2),
+                ("croft://local/p1/a/deep", 1),
+                ("croft://local/p1/empty", 0),
+            ]
+        );
+        assert!(!capped);
+        let (few, capped) = folders(&roots, dir.path(), false, 2).unwrap();
+        assert_eq!((few.len(), capped), (2, true));
     }
 }

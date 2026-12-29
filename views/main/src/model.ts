@@ -3,6 +3,8 @@
 
 /** State and rules with no DOM and no host, so they are tested on their own. */
 
+import { clampWidth, TREE_WIDTH } from "./dock.js";
+
 export type EntryKind = "folder" | "file" | "archive";
 
 export interface Item {
@@ -63,6 +65,9 @@ export interface Session {
   hidden: boolean;
   panel: boolean;
   panelWidth: number;
+  /** The folder tree stays beside the view (FR-26), and how wide. */
+  treeDocked: boolean;
+  treeWidth: number;
   /** The grid's thumbnail size in pixels. */
   tile: number;
 }
@@ -79,6 +84,8 @@ export function freshSession(root: string): Session {
     hidden: false,
     panel: true,
     panelWidth: 320,
+    treeDocked: false,
+    treeWidth: TREE_WIDTH.start,
     tile: 96,
   };
 }
@@ -247,6 +254,8 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
     hidden: Boolean(from.hidden),
     panel: from.panel !== false,
     panelWidth: clampPanel(Number(from.panelWidth) || base.panelWidth),
+    treeDocked: from.treeDocked === true,
+    treeWidth: clampWidth(Number(from.treeWidth) || base.treeWidth),
     tile: clampTile(Number(from.tile) || base.tile),
   };
 }
