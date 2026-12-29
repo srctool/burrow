@@ -21,6 +21,10 @@
     "src/sections.test.ts",
     "src/zoom.ts",
     "src/zoom.test.ts",
-    "src/media/*.ts"
+    "src/media/*.ts",
+    "src/theme.ts",
+    "src/theme.test.ts",
+    "src/folders.ts",
+    "src/folders.test.ts"
   ]
 }

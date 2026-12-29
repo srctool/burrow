@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@lit-labs/virtualizer": "^2.1.1",
-    "@srctool/sprout": "https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz",
+    "@srctool/sprout": "https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz",
     "lit": "^3.3.3",
     "markdown-it": "^14.1.0",
     "pdfjs-dist": "^6.5.438"

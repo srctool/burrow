@@ -1,6 +1,6 @@
 # Checks by hand on the release build
 
-Install `v0.1.0` in Croft, open a folder with a few files as a project, then:
+Install `v0.1.1` in Croft 0.10.0 or later, open a folder with a few files as a project, then:
 
 - [ ] **Install:** Croft warns that the sprout is unsigned, installs it, and Burrow opens.
 - [ ] **Views and tabs (AC-1):** use all four views, open three tabs, quit Croft and reopen: tabs and views come back.
