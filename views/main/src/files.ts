@@ -3,9 +3,9 @@
 
 /** File work: the right-click menu, its keys, the jobs that run, and undo. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-
 import { BurrowApp } from "./app.js";
 import { message } from "./host.js";
+import { symbol } from "./icons.js";
 import { formatDate, formatSize, type Item } from "./model.js";
 import type { Place } from "./places-model.js";
 import { styles } from "./styles.js";
@@ -351,22 +351,26 @@ export class BurrowFiles extends BurrowApp {
 
   protected override tools(): unknown {
     return html`<button
+        class="tool"
         aria-label="Undo"
         title="Undo (⌘/Ctrl+Z)"
         ?disabled=${!this.report.canUndo}
         @click=${() => this.act("burrow.undo")}
       >
-        ↶
+        ${symbol("undo")}
       </button>
       <button
+        class="tool"
         aria-label="Redo"
         title="Redo (⇧⌘/Ctrl+Z)"
         ?disabled=${!this.report.canRedo}
         @click=${() => this.act("burrow.redo")}
       >
-        ↷
+        ${symbol("redo")}
       </button>
-      <button title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>New folder</button>`;
+      <button class="tool wide" title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>
+        ${symbol("newFolder")} New folder
+      </button>`;
   }
 
   private menuView() {
