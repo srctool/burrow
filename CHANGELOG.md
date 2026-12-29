@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-29
+
+A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft; see "Check by hand".
+
+### Changed
+
+- In a general field Burrow opens a folder by itself, your home folder, as Finder and File Explorer do (#92). Croft asks before Burrow reads it the first time.
+
+### Added
+
+- **Folder Burrow starts in (general field)** on Croft's Settings page. Empty means your home folder.
+
+### Check by hand
+
+- In a general field, open Burrow: Croft asks about your home folder; **Always allow**, and your home folder is listed. Copy a file, search, and open a file.
+- Quit Croft and open it again: Burrow opens in the same folder without asking.
+- Choose another folder in Croft's Settings, quit and reopen: Burrow starts there.
+- Close the folder with **×**: Burrow shows **Open folder…** and does not reopen it until Croft restarts.
+
 ## [0.1.1] - 2026-12-29
 
 A fix release, a pre-release. It needs Croft 0.10.0 or later. It was not checked in headless Croft; see "Check by hand".

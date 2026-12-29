@@ -26,6 +26,7 @@ use crate::jobs::Jobs;
 
 pub const METHODS: &[&str] = &[
     "burrow.roots",
+    "burrow.home",
     "burrow.list",
     "burrow.info",
     "burrow.read",
@@ -55,6 +56,46 @@ pub const METHODS: &[&str] = &[
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
 pub const READ_MAX: u64 = 1 << 20;
 const SESSION_MAX: usize = 256 * 1024;
+
+#[derive(Deserialize)]
+struct HomeParams {
+    path: Option<String>,
+}
+
+/// The `file://` address of a folder on this device.
+#[must_use]
+pub fn file_uri(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let text = text.replace(std::path::MAIN_SEPARATOR, "/");
+    let mut uri = String::from("file://");
+    if !text.starts_with('/') {
+        uri.push('/');
+    }
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+/// The folder a general field starts in: the one set in Croft's Settings when it is a full path
+/// (`~` is home), or else the user's home, as a file manager starts somewhere without being asked.
+fn start_folder(set: Option<&str>) -> Option<PathBuf> {
+    let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home = std::env::var_os(variable).map(PathBuf::from);
+    let set = set.map(str::trim).and_then(|path| match path {
+        "~" => home.clone(),
+        _ => match path.strip_prefix("~/") {
+            Some(rest) => home.as_ref().map(|home| home.join(rest)),
+            None => Some(PathBuf::from(path)),
+        },
+    });
+    set.filter(|path| path.is_absolute())
+        .or_else(|| home.filter(|path| path.is_absolute()))
+}
 
 #[derive(Default)]
 pub struct Service {
@@ -378,6 +419,11 @@ impl Service {
                     .map(|r| json!({ "uri": r.uri, "name": r.name }))
                     .collect();
                 Ok(json!({ "roots": roots }))
+            }
+            "burrow.home" => {
+                let p: HomeParams = params(args)?;
+                let folder = start_folder(p.path.as_deref());
+                Ok(json!({ "uri": folder.map(|path| file_uri(&path)) }))
             }
             "burrow.list" => {
                 let p: ListParams = params(args)?;

@@ -8,10 +8,11 @@
 //   node tests/dev-host.mjs <folder> [port]
 
 import { spawn } from "node:child_process";
-import { createReadStream, mkdtempSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = resolve(process.argv[2] ?? ".");
 const port = Number(process.argv[3] ?? 4600);
@@ -21,12 +22,40 @@ const binary = resolve(
   import.meta.dirname,
   `../target/debug/burrow-sidecar${process.platform === "win32" ? ".exe" : ""}`,
 );
+// A general field starts with no folders and the folder given here as its home, never the real
+// one. START sets the start folder, as Croft's Settings would.
+const general = Boolean(process.env.GENERAL);
 const sidecar = spawn(binary, [], {
-  env: { ...process.env, BURROW_DEV_ROOT: root },
+  env: general
+    ? { ...process.env, HOME: root, USERPROFILE: root }
+    : { ...process.env, BURROW_DEV_ROOT: root },
   stdio: ["pipe", "pipe", "inherit"],
 });
 
 const waiting = new Map();
+const opened = new Map();
+/** Folders inside the given one only; the picker stands for the given folder itself. */
+function open(uri) {
+  const path = uri ? fileURLToPath(uri) : root;
+  const inside = path === root || path.startsWith(root + sep);
+  if (!inside || !existsSync(path)) throw Object.assign(new Error("No folder."), { code: -32002 });
+  const id = path === root ? "home" : "set";
+  opened.set(id, { id, name: basename(path), path });
+  return { project: { id, name: basename(path) } };
+}
+/** What the sidecar and the view ask of Croft. */
+function host(method, params = {}) {
+  if (method === "storage.path") return { path: storage };
+  if (method === "settings.get") return { value: process.env.START ?? "" };
+  if (method === "projects.open") return open(params.uri);
+  if (method === "projects.close") opened.delete(params.projectId);
+  if (method === "projects.list") return { projects: [...opened.values()] };
+  if (method === "projects.roots") return { roots: [`croft://local/${params.projectId}/`] };
+  if (method === "fs.localPath") {
+    return { path: opened.get(new URL(params.uri).pathname.split("/")[1])?.path };
+  }
+  return {};
+}
 let next = 0;
 let buffer = Buffer.alloc(0);
 function send(message) {
@@ -49,8 +78,7 @@ sidecar.stdout.on("data", (chunk) => {
     const message = JSON.parse(buffer.subarray(end + 4, end + 4 + length));
     buffer = buffer.subarray(end + 4 + length);
     if (message.method && message.id !== undefined) {
-      const result = message.method === "storage.path" ? { path: storage } : {};
-      send({ id: message.id, result });
+      send({ id: message.id, result: host(message.method, message.params) });
     } else {
       waiting.get(message.id)?.(message);
       waiting.delete(message.id);
@@ -110,6 +138,10 @@ addEventListener("message", async (event) => {
   if (method === "fs.streamUrl") return post({ id, result: { url: file() } });
   if (method === "fs.imageUrl") return post({ id, result: { state: "ready", url: file() } });
   if (method === "fields.current") return post({ id, result: { mode: "${MODE}" } });
+  if (["settings.get", "projects.open", "projects.close"].includes(method)) {
+    const got = await fetch("/host", { method: "POST", body: JSON.stringify({ method, params }) });
+    return post({ id, ...(await got.json()) });
+  }
   if (method === "fs.watch") return post({ id, result: { watchId: "w" + id } });
   if (method !== "sidecar.call") { console.log("host", method, JSON.stringify(params)); return post({ id, result: {} }); }
   const answer = await (await fetch("/rpc", { method: "POST", body: JSON.stringify(params) })).json();
@@ -126,12 +158,21 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": type, ...headers }).end(body);
   if (url.pathname === "/") return send("text/html", PAGE);
   if (url.pathname === "/host.js") return send("text/javascript", SCRIPT);
-  if (url.pathname === "/rpc" && req.method === "POST") {
+  if (["/rpc", "/host"].includes(url.pathname) && req.method === "POST") {
     if (req.headers.origin !== `http://${req.headers.host}`) return void res.writeHead(403).end();
     let body = "";
     for await (const chunk of req) body += chunk;
     const { method, params } = JSON.parse(body);
-    return send("application/json", JSON.stringify(await request(method, params)));
+    let answer;
+    try {
+      answer =
+        url.pathname === "/rpc"
+          ? await request(method, params)
+          : { result: host(method, params) };
+    } catch (error) {
+      answer = { error: { code: error.code, message: error.message } };
+    }
+    return send("application/json", JSON.stringify(answer));
   }
   const inside = (base, path) => {
     const full = resolve(base, `.${sep}${path}`);
@@ -140,7 +181,7 @@ createServer(async (req, res) => {
   let file;
   if (url.pathname.startsWith("/app/")) file = inside(dist, url.pathname.slice(5));
   if (url.pathname === "/file") {
-    file = inside(root, url.searchParams.get("uri")?.replace("croft://local/demo/", "") ?? "");
+    file = inside(root, url.searchParams.get("uri")?.replace(/^croft:\/\/local\/[^/]+\//, "") ?? "");
   }
   try {
     if (!file || !statSync(file).isFile()) throw new Error("no file");
