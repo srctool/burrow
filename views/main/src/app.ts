@@ -3,7 +3,7 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
-import { isGeneral, openFolder, projectOf } from "./folders.js";
+import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
 import "./preview.js";
 import { applyTheme } from "./theme.js";
 import "./thumb.js";
@@ -94,6 +94,10 @@ export class BurrowApp extends LitElement {
     if (entry) this.perRow = Math.max(1, Math.floor((entry.contentRect.width - 16) / TILE));
   });
   #keys = (event: KeyboardEvent) => this.onKey(event);
+  #home = new Home(
+    (method, params) => this.host.request(method, params),
+    (method, params) => this.host.call(method, params),
+  );
 
   constructor() {
     super();
@@ -123,7 +127,9 @@ export class BurrowApp extends LitElement {
     try {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
-      const { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
+      const list = () => this.host.call<{ roots: Root[] }>("burrow.roots");
+      let { roots } = await list();
+      if (await this.#home.first(this.general, roots.length)) ({ roots } = await list());
       this.roots = roots;
       const first = roots[0];
       if (!first) {

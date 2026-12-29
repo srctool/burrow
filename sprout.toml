@@ -1,7 +1,7 @@
 # Burrow's manifest. Reference: Croft's Plugin Model.
 id = "srctool.burrow"
 name = "Burrow"
-version = "0.1.1"
+version = "0.1.2"
 api = "^0.10"
 license = "MPL-2.0"
 icon = "icon.svg"
@@ -31,6 +31,15 @@ part = "browse"
 area = "main"
 title = "Burrow"
 entry = "views/main/dist/index.html"
+
+# Where a general field starts; empty means the home folder.
+[[contributes.settings]]
+part = "main"
+kind = "path"
+key = "startFolder"
+label = "Folder Burrow starts in (general field)"
+default = ""
+mode = "folder"
 
 [workbench]
 layout = ["main:main"]
