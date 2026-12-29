@@ -3,7 +3,7 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
-import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
+import { Home, isGeneral, openPlace } from "./folders.js";
 import "./preview.js";
 import "./tabs.js";
 import { applyTheme } from "./theme.js";
@@ -15,6 +15,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { Host, message } from "./host.js";
 import {
   clampPanel,
+  clampSidebar,
   closeTab,
   crumbs,
   formatDate,
@@ -41,7 +42,9 @@ import {
   VIEWS,
   type ViewKind,
 } from "./model.js";
+import { currentPlace, otherRoots, type Place, type Places, pathBase } from "./places-model.js";
 import { styles } from "./styles.js";
+import { tabAt } from "./tabs-model.js";
 import { icon } from "./thumb.js";
 
 interface Root {
@@ -68,6 +71,7 @@ export class BurrowApp extends LitElement {
   static override properties = {
     roots: { state: true },
     general: { state: true },
+    sidebarPlaces: { state: true },
     session: { state: true },
     listings: { state: true },
     selection: { state: true },
@@ -78,7 +82,8 @@ export class BurrowApp extends LitElement {
 
   declare private roots: Root[] | undefined;
   /** A general field: Burrow opens and closes folders itself. */
-  declare private general: boolean;
+  declare protected general: boolean;
+  declare protected sidebarPlaces: Places | undefined;
   declare private session: Session | undefined;
   declare private listings: Map<string, Listing>;
   declare private selection: Selection;
@@ -91,6 +96,10 @@ export class BurrowApp extends LitElement {
   #saving: ReturnType<typeof setTimeout> | undefined;
   #typed = "";
   #typedAt = 0;
+  /** Looks for disks that came or went. */
+  #looking: ReturnType<typeof setInterval> | undefined;
+  /** A favourite being dragged, and whether it has moved far enough to be a drag. */
+  #drag: { file: string; y: number; moved: boolean } | undefined;
   #resize = new ResizeObserver(([entry]) => {
     if (entry) this.perRow = Math.max(1, Math.floor((entry.contentRect.width - 16) / TILE));
   });
@@ -113,6 +122,9 @@ export class BurrowApp extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
+    this.#looking = setInterval(() => {
+      if (this.general) void this.loadPlaces();
+    }, 5000);
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
   }
@@ -121,6 +133,7 @@ export class BurrowApp extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.#keys);
     this.#resize.disconnect();
+    clearInterval(this.#looking);
     for (const stop of this.#watches.values()) stop();
   }
 
@@ -128,13 +141,11 @@ export class BurrowApp extends LitElement {
     try {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
-      const list = () => this.host.call<{ roots: Root[] }>("burrow.roots");
-      let { roots } = await list();
-      if (await this.#home.first(this.general, roots.length)) ({ roots } = await list());
-      this.roots = roots;
+      let roots = await this.loadRoots();
+      if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
       const first = roots[0];
       if (!first) {
-        // The last folder was closed: nothing is left to show or watch.
+        // Nothing is open to show or watch; the sidebar is still there.
         this.session = undefined;
         this.show();
         return;
@@ -148,27 +159,61 @@ export class BurrowApp extends LitElement {
     }
   }
 
-  /** Picks a folder in Croft's picker and shows it (general field). */
-  private async addFolder(): Promise<void> {
+  /** The opened folders, and in a general field the places around them. */
+  private async loadRoots(): Promise<Root[]> {
+    let { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
+    if (this.general) {
+      await this.loadPlaces();
+      // A disk's root has no name of its own; its place has.
+      const all = Object.values(this.sidebarPlaces ?? {}).flat() as Place[];
+      roots = roots.map((r) => ({ ...r, name: all.find((p) => p.uri === r.uri)?.name ?? r.name }));
+    }
+    this.roots = roots;
+    return roots;
+  }
+
+  protected async loadPlaces(method = "burrow.places", params?: unknown): Promise<void> {
     try {
-      const id = await openFolder((method, params) => this.host.request(method, params));
-      if (!id) return;
-      this.failed = "";
-      await this.start();
-      const root = this.roots?.find((r) => projectOf(r.uri) === id);
-      if (root) this.navigate(root.uri);
+      const got = await this.host.call<Places>(method, params);
+      // Unchanged places are left alone, so a drag or a menu isn't redrawn under the pointer.
+      if (JSON.stringify(got) !== JSON.stringify(this.sidebarPlaces)) this.sidebarPlaces = got;
     } catch (error) {
       this.failed = message(error);
     }
   }
 
-  private async closeFolder(uri: string): Promise<void> {
+  /** Shows a place, asking Croft for it the first time. */
+  private async visit(place: Place, inNewTab = false): Promise<void> {
     try {
-      await this.host.request("projects.close", { projectId: projectOf(uri) });
-      await this.start();
+      let uri = place.uri;
+      if (!uri) {
+        const request = <T>(method: string, params?: unknown) =>
+          this.host.request<T>(method, params);
+        if (!(await openPlace(request, place.file))) {
+          this.failed = `Burrow wasn't allowed to open ${place.name}.`;
+          return;
+        }
+        const roots = await this.loadRoots();
+        const all = Object.values(this.sidebarPlaces ?? {}).flat() as Place[];
+        uri = all.find((p) => p.file === place.file)?.uri;
+        if (!uri || !roots.length) return;
+        if (!this.session) {
+          this.session = freshSession(uri);
+          this.failed = "";
+          this.show();
+          return;
+        }
+      }
+      if (inNewTab) this.addTab(uri);
+      else this.navigate(uri);
     } catch (error) {
       this.failed = message(error);
     }
+  }
+
+  private async allowHome(): Promise<void> {
+    this.failed = "";
+    if (await this.#home.again()) await this.start();
   }
 
   get tab(): Tab | undefined {
@@ -450,12 +495,19 @@ export class BurrowApp extends LitElement {
     }
   }
 
+  /** The folders from a root or cloud folder down to `uri`, as the path bar names them. */
+  private pathOf(uri: string): { name: string; uri: string }[] {
+    const root = this.rootFor(uri);
+    if (!root) return [];
+    const base = pathBase(this.sidebarPlaces, root, uri);
+    return crumbs(uri, base.uri, base.name);
+  }
+
   protected tabBar() {
     const session = this.session;
     if (!session) return nothing;
     const tabs = session.tabs.map((tab) => {
-      const root = this.rootFor(tab.uri);
-      const path = root ? crumbs(tab.uri, root.uri, root.name).map((c) => c.name) : [];
+      const path = this.pathOf(tab.uri).map((c) => c.name);
       return { title: path.at(-1) ?? nameOf(tab.uri), where: path.join("/") };
     });
     return html`<burrow-tabs
@@ -481,7 +533,7 @@ export class BurrowApp extends LitElement {
       <span class="crumbs">
         ${
           root
-            ? crumbs(tab.uri, root.uri, root.name).map(
+            ? this.pathOf(tab.uri).map(
                 (c, i) =>
                   html`${i ? html`<span>/</span>` : nothing}<button
                       @click=${() => this.navigate(c.uri)}
@@ -528,34 +580,89 @@ export class BurrowApp extends LitElement {
   }
 
   protected places() {
-    return html`<h2>Places</h2>
-      ${this.roots?.map(
-        (root) => html`<div class="place"><button
-          title=${root.name}
-          class=${this.tab && this.rootFor(this.tab.uri)?.uri === root.uri ? "selected" : ""}
-          @click=${() => this.navigate(root.uri)}
-          @auxclick=${() => this.addTab(root.uri)}
-        >
-          📁 ${root.name}
-        </button>${
-          this.general
-            ? html`<button
-                class="close"
-                aria-label="Close ${root.name}"
-                title="Close folder"
-                @click=${() => this.closeFolder(root.uri)}
-              >
-                ×
-              </button>`
-            : nothing
-        }</div>`,
-      )}
-      ${
-        this.general
-          ? html`<button @click=${() => this.addFolder()}>Open folder…</button>`
-          : nothing
-      }`;
+    if (!this.general) {
+      return html`<h2>Places</h2>
+        ${this.roots?.map(
+          (root) => html`<button
+            title=${root.name}
+            class=${this.tab && this.rootFor(this.tab.uri)?.uri === root.uri ? "selected" : ""}
+            @click=${() => this.navigate(root.uri)}
+            @auxclick=${() => this.addTab(root.uri)}
+          >
+            📁 ${root.name}
+          </button>`,
+        )}`;
+    }
+    const places = this.sidebarPlaces;
+    if (!places) return nothing;
+    const current = this.tab ? currentPlace(places, this.tab.uri) : undefined;
+    const others: Place[] = otherRoots(places, this.roots ?? []).map((r) => ({
+      name: r.name,
+      file: "",
+      uri: r.uri,
+    }));
+    const section = (title: string, glyph: string, list: Place[], mine = false) =>
+      list.length
+        ? html`<h2>${title}</h2>
+            ${list.map((place) => this.placeButton(place, glyph, current, mine && !!place.file))}`
+        : nothing;
+    return html`${section("Favourites", "📁", [...places.favourites, ...others], true)}
+    ${section("Cloud", "☁️", places.cloud)} ${section("Disks", "💽", places.disks)}`;
   }
+
+  private placeButton(place: Place, glyph: string, current: string | undefined, mine: boolean) {
+    return html`<button
+      title=${place.name}
+      data-favourite=${mine ? place.file : nothing}
+      class=${place.file && place.file === current ? "selected" : ""}
+      @click=${() => {
+        if (!this.#drag?.moved) void this.visit(place);
+      }}
+      @auxclick=${(e: MouseEvent) => {
+        if (e.button === 1) void this.visit(place, true);
+      }}
+      @contextmenu=${(e: MouseEvent) => {
+        e.preventDefault();
+        if (mine) this.placeMenu(place, e.clientX, e.clientY);
+      }}
+      @pointerdown=${(e: PointerEvent) => {
+        // A drag that ended elsewhere must not swallow this click.
+        this.#drag = undefined;
+        if (mine && e.button === 0) this.dragPlace(place.file, e);
+      }}
+    >
+      ${glyph} ${place.name}
+    </button>`;
+  }
+
+  /** Drags a favourite to another one's place. */
+  private dragPlace(file: string, down: PointerEvent): void {
+    const drag = { file, y: down.clientY, moved: false };
+    this.#drag = drag;
+    const move = (e: PointerEvent) => {
+      if (Math.abs(e.clientY - drag.y) > 5) drag.moved = true;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener(
+      "pointerup",
+      (e) => {
+        window.removeEventListener("pointermove", move);
+        if (!drag.moved) return;
+        const boxes = [...this.renderRoot.querySelectorAll<HTMLElement>("[data-favourite]")].map(
+          (button) => {
+            const box = button.getBoundingClientRect();
+            return { left: box.top, right: box.bottom };
+          },
+        );
+        const to = tabAt(boxes, e.clientY);
+        if (to >= 0) void this.loadPlaces("burrow.places.move", { file, to });
+      },
+      { once: true },
+    );
+  }
+
+  /** The menu of a favourite; later features fill it. */
+  protected placeMenu(_place: Place, _x: number, _y: number): void {}
 
   /** What a click, double click and right click do on an item. */
   protected on(item: Item) {
@@ -741,33 +848,46 @@ export class BurrowApp extends LitElement {
     return this.listView(items);
   }
 
+  /** A bar that is dragged, or moved by arrows, to resize what is beside it. */
+  private handle(label: string, width: number, grows: 1 | -1, size: (width: number) => void) {
+    return html`<div
+      class="split"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label=${label}
+      aria-valuenow=${width}
+      tabindex="0"
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.stopPropagation();
+        size(width + (e.key === "ArrowRight" ? 20 : -20) * grows);
+      }}
+      @pointerdown=${(down: PointerEvent) => {
+        down.preventDefault();
+        const bar = down.currentTarget as HTMLElement;
+        bar.setPointerCapture(down.pointerId);
+        const move = (e: PointerEvent) => size(width + (e.clientX - down.clientX) * grows);
+        const stop = () => bar.removeEventListener("pointermove", move);
+        bar.addEventListener("pointermove", move);
+        bar.addEventListener("lostpointercapture", stop, { once: true });
+      }}
+    ></div>`;
+  }
+
+  private sidebarHandle() {
+    const session = this.session;
+    if (!session) return nothing;
+    return this.handle("Resize the sidebar", session.sidebarWidth, 1, (width) =>
+      this.keep({ ...session, sidebarWidth: clampSidebar(width) }),
+    );
+  }
+
   private split() {
     const session = this.session;
     if (!session?.panel) return nothing;
-    const size = (width: number) => this.keep({ ...session, panelWidth: clampPanel(width) });
-    return html`<div
-        class="split"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the preview panel"
-        aria-valuenow=${session.panelWidth}
-        tabindex="0"
-        @keydown=${(e: KeyboardEvent) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-          e.stopPropagation();
-          size(session.panelWidth + (e.key === "ArrowLeft" ? 20 : -20));
-        }}
-        @pointerdown=${(down: PointerEvent) => {
-          const bar = down.currentTarget as HTMLElement;
-          bar.setPointerCapture(down.pointerId);
-          const from = session.panelWidth + down.clientX;
-          const move = (e: PointerEvent) => size(from - e.clientX);
-          bar.addEventListener("pointermove", move);
-          bar.addEventListener("pointerup", () => bar.removeEventListener("pointermove", move), {
-            once: true,
-          });
-        }}
-      ></div>
+    return html`${this.handle("Resize the preview panel", session.panelWidth, -1, (width) =>
+      this.keep({ ...session, panelWidth: clampPanel(width) }),
+    )}
       <aside style="width:${session.panelWidth}px" aria-label="Preview">
         <burrow-preview .host=${this.host} .item=${this.focused()}></burrow-preview>
       </aside>`;
@@ -807,13 +927,21 @@ export class BurrowApp extends LitElement {
   }
 
   override render() {
-    if (this.failed && !this.session) return html`<p class="empty">${this.failed}</p>`;
+    // A general field keeps its sidebar, so another place can be picked.
+    if (this.failed && !this.session && !(this.general && this.roots))
+      return html`<p class="empty">${this.failed}</p>`;
     if (this.roots?.length === 0 && this.general) {
-      return html`<div class="empty">
-        <p>No folder is open.</p>
-        <button @click=${() => this.addFolder()}>Open folder…</button>
-        ${this.failed ? html`<p role="status">${this.failed}</p>` : nothing}
-      </div>`;
+      return html`<div class="main">
+          <nav aria-label="Places">${this.places()}</nav>
+          <div class="content">
+            <div class="empty">
+              <p>Burrow can't see your files yet. Pick a place, or allow your home folder.</p>
+              <button @click=${() => this.allowHome()}>Allow access</button>
+              ${this.failed ? html`<p role="status">${this.failed}</p>` : nothing}
+            </div>
+          </div>
+        </div>
+        ${this.overlays()}`;
     }
     if (this.roots?.length === 0) {
       return html`<div class="empty">
@@ -826,7 +954,8 @@ export class BurrowApp extends LitElement {
     const chosen = this.selected().length;
     return html`${this.tabBar()}${this.toolBar()}
       <div class="main">
-        <nav aria-label="Places">${this.sidebar()}</nav>
+        <nav aria-label="Places" style="width:${this.session.sidebarWidth}px">${this.sidebar()}</nav>
+        ${this.sidebarHandle()}
         <div
           class="content"
           @contextmenu=${(e: MouseEvent) => {

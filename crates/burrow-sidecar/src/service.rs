@@ -13,6 +13,7 @@ use burrow_core::archive;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
+use burrow_core::places::{self, Favourites, Os, Place};
 use burrow_core::tags::Store;
 use burrow_core::undo::{Journal, Step};
 use burrow_core::{Error, Kind, Result, list};
@@ -23,10 +24,16 @@ use serde_json::{Value, json};
 use crate::archives::Archives;
 use crate::find::Find;
 use crate::jobs::Jobs;
+use crate::machine;
+pub use crate::machine::Machine;
 
 pub const METHODS: &[&str] = &[
     "burrow.roots",
     "burrow.home",
+    "burrow.places",
+    "burrow.places.pin",
+    "burrow.places.unpin",
+    "burrow.places.move",
     "burrow.list",
     "burrow.info",
     "burrow.read",
@@ -106,6 +113,8 @@ pub struct Service {
     tags: Arc<Mutex<Store>>,
     find: Find,
     archives: Archives,
+    /// What a test says this computer is; `None` asks the computer.
+    machine: Mutex<Option<Machine>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -178,6 +187,20 @@ struct SearchParams {
     query: String,
     #[serde(default)]
     hidden: bool,
+    /// The folder the tab is in; the search stays in its place.
+    under: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PinParams {
+    uri: String,
+}
+
+#[derive(Deserialize)]
+struct PlaceParams {
+    file: String,
+    #[serde(default)]
+    to: usize,
 }
 
 #[derive(Deserialize)]
@@ -381,12 +404,116 @@ impl Service {
         done.map(|()| json!({ "tags": store.all() }))
     }
 
+    pub fn set_machine(&self, machine: Machine) {
+        *lock(&self.machine) = Some(machine);
+    }
+
+    fn machine(&self) -> Machine {
+        lock(&self.machine).clone().unwrap_or_else(Machine::real)
+    }
+
+    fn favourites_file(&self) -> Option<PathBuf> {
+        lock(&self.storage)
+            .as_ref()
+            .map(|s| s.join("favourites.json"))
+    }
+
+    /// The sidebar's three sections. A place under an opened folder carries its address there.
+    fn places(&self) -> Value {
+        let machine = self.machine();
+        let os = Os::current();
+        let standard = machine::standard(&machine);
+        let kept = self
+            .favourites_file()
+            .map(|file| Favourites::load(&file))
+            .unwrap_or_default();
+        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let opened = Roots::new(
+            self.roots()
+                .all()
+                .iter()
+                .map(|r| burrow_core::location::Root::new(&r.uri, &r.name, real(&r.path)))
+                .collect(),
+        );
+        let entries = |places: Vec<Place>| -> Vec<Value> {
+            places
+                .into_iter()
+                .map(|place| {
+                    let mut entry = json!({ "name": place.name, "file": file_uri(&place.path) });
+                    if let Some(uri) = opened.uri_of(&real(&place.path)) {
+                        entry["uri"] = uri.into();
+                    }
+                    entry
+                })
+                .collect()
+        };
+        let cloud = machine.home.as_deref().map_or_else(Vec::new, |home| {
+            places::cloud(os, home, machine.one_drive.as_deref())
+        });
+        json!({
+            "favourites": entries(kept.list(&standard)),
+            "cloud": entries(cloud),
+            "disks": entries(machine.disks.clone()),
+        })
+    }
+
+    fn change_favourites(&self, change: impl FnOnce(&mut Favourites, &[Place])) -> Result<Value> {
+        if let Some(file) = self.favourites_file() {
+            let mut kept = Favourites::load(&file);
+            change(&mut kept, &machine::standard(&self.machine()));
+            kept.save(&file)
+                .map_err(|e| Error::io("burrow-places-save-failed", &file, &e))?;
+        }
+        Ok(self.places())
+    }
+
+    /// The favourite a view named by its `file://` address.
+    fn favourite(&self, file: &str) -> Option<PathBuf> {
+        let kept = self.favourites_file().map(|f| Favourites::load(&f))?;
+        kept.list(&machine::standard(&self.machine()))
+            .into_iter()
+            .map(|place| place.path)
+            .find(|path| file_uri(path) == file)
+    }
+
+    /// The opened folders, the disks among them left out: walking a whole disk is asked for by
+    /// searching it.
+    fn everyday(&self, roots: &Roots) -> Vec<PathBuf> {
+        let disks = self.machine().disks;
+        roots
+            .all()
+            .iter()
+            .map(|r| r.path.clone())
+            .filter(|path| !disks.iter().any(|d| d.path == *path))
+            .collect()
+    }
+
     fn search(&self, p: SearchParams) -> Result<Value> {
         let roots = self.roots();
-        self.find.refresh(&roots, &self.tags, self.tag_file());
+        let place = p
+            .under
+            .as_deref()
+            .map(|uri| roots.resolve(uri))
+            .transpose()?
+            .and_then(|folder| {
+                roots
+                    .all()
+                    .iter()
+                    .map(|r| r.path.clone())
+                    .filter(|root| folder.starts_with(root))
+                    .max_by_key(|root| root.components().count())
+            });
+        let everyday = self.everyday(&roots);
+        let walk = match &place {
+            Some(place) if !everyday.contains(place) => vec![place.clone()],
+            _ => everyday,
+        };
+        self.find.refresh(walk, &self.tags, self.tag_file());
         // Asked before reading: a walk that ends in between must not pass for "all found".
         let indexing = self.find.busy();
-        let (paths, capped) = self.find.search(&roots, &p.query, p.hidden);
+        let (paths, capped) = self
+            .find
+            .search(&roots, &p.query, p.hidden, place.as_deref());
         let items: Vec<list::Item> = paths
             .iter()
             .filter_map(|path| list::item(&roots, path))
@@ -419,6 +546,37 @@ impl Service {
                     .map(|r| json!({ "uri": r.uri, "name": r.name }))
                     .collect();
                 Ok(json!({ "roots": roots }))
+            }
+            "burrow.places" => Ok(self.places()),
+            "burrow.places.pin" => {
+                let p: PinParams = params(args)?;
+                let folder = self.roots().resolve(&p.uri)?;
+                if !folder.is_dir() {
+                    return Err(Error::new(
+                        Kind::Invalid,
+                        "burrow-places-pin-notFolder",
+                        "Only a folder can be pinned.",
+                    ));
+                }
+                self.change_favourites(|kept, standard| kept.pin(standard, &folder))
+            }
+            "burrow.places.unpin" => {
+                let p: PlaceParams = params(args)?;
+                let found = self.favourite(&p.file);
+                self.change_favourites(|kept, standard| {
+                    if let Some(path) = &found {
+                        kept.unpin(standard, path);
+                    }
+                })
+            }
+            "burrow.places.move" => {
+                let p: PlaceParams = params(args)?;
+                let found = self.favourite(&p.file);
+                self.change_favourites(|kept, standard| {
+                    if let Some(path) = &found {
+                        kept.shift(standard, path, p.to);
+                    }
+                })
             }
             "burrow.home" => {
                 let p: HomeParams = params(args)?;
@@ -539,8 +697,8 @@ impl Service {
             "burrow.search" => self.search(params(args)?),
             "burrow.tags" => {
                 // The walk is what finds Finder's own tags on files not yet listed.
-                self.find
-                    .refresh(&self.roots(), &self.tags, self.tag_file());
+                let walk = self.everyday(&self.roots());
+                self.find.refresh(walk, &self.tags, self.tag_file());
                 let indexing = self.find.busy();
                 let tags = lock(&self.tags).all();
                 Ok(json!({ "tags": tags, "indexing": indexing }))

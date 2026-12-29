@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
+import { Home, isGeneral, openPlace, projectOf } from "./folders.js";
 
 /** A host that answers each method from a table; an `Error` is thrown. */
 function host(answers: Record<string, unknown>) {
@@ -30,17 +30,25 @@ test("FR-1 a field is general only when Croft says so", async () => {
   assert.equal(await isGeneral(host({ "fields.current": new Error("unknown") }).request), false);
 });
 
-test("FR-1 in a general field a folder is picked in Croft's folder picker", async () => {
-  const picked = host({ "projects.open": { project: { id: "p7" } } });
-  assert.equal(await openFolder(picked.request), "p7");
-  assert.deepEqual(picked.asked, [["projects.open", {}]]);
+test("FR-34 a place is opened by its address, and a no is told apart from a failure", async () => {
+  const allowed = host({ "projects.open": { project: { id: "p7" } } });
+  assert.equal(await openPlace(allowed.request, "file:///Volumes/Stick"), true);
+  assert.deepEqual(allowed.asked, [["projects.open", { uri: "file:///Volumes/Stick" }]]);
+  const refused = Object.assign(new Error("No."), { code: -32000 });
+  assert.equal(await openPlace(host({ "projects.open": refused }).request, "file:///x"), false);
+  const gone = Object.assign(new Error("Gone."), { code: -32002 });
+  await assert.rejects(openPlace(host({ "projects.open": gone }).request, "file:///x"), /Gone/);
 });
 
-test("FR-1 closing the folder picker opens nothing, and a failure is told", async () => {
-  const cancelled = Object.assign(new Error("Cancelled"), { code: -32001 });
-  assert.equal(await openFolder(host({ "projects.open": cancelled }).request), undefined);
-  const failed = Object.assign(new Error("No."), { code: -32000 });
-  await assert.rejects(openFolder(host({ "projects.open": failed }).request), /No\./);
+test("FR-34 after a refusal, Allow access asks about home again", async () => {
+  const refused = Object.assign(new Error("No."), { code: -32000 });
+  const croft = host({ "settings.get": { value: "" }, "projects.open": refused });
+  const sidecar = host({ "burrow.home": { uri: "file:///Users/me" } });
+  const home = new Home(croft.request, sidecar.request);
+  assert.equal(await home.first(true, 0), false);
+  assert.equal(await home.again(), false);
+  const asked = croft.asked.filter(([method]) => method === "projects.open");
+  assert.equal(asked.length, 2);
 });
 
 test("FR-1 a root's address names its project, so it can be closed", () => {

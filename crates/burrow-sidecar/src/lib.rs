@@ -8,6 +8,7 @@ mod archives;
 mod find;
 mod host;
 mod jobs;
+mod machine;
 pub mod service;
 
 use std::path::PathBuf;
