@@ -22,3 +22,7 @@
 - Ruling (M3): on Windows and Linux tags are Burrow's own, so a copy carries none and a file moved outside Burrow loses its tag. Finder tags on macOS both ways.
 - Ruling (M4): entries inside an archive are not previewed or opened until extracted. This replaces the earlier ruling that previews work inside archives. Cost if wrong: extract one entry to a temporary file and preview that, later.
 - Ruling (M4): a RAR's UnRAR licence notice ships as `NOTICES.txt` in every package. Passwords are kept in memory only.
+- 0.1.1 fixes (#81, #82), from Wiki's hand check in Croft 0.10.0.
+  - Theme: the view asked for `text`, `surface-raised`, `border` and `accent`; Croft sends `on-surface`, `surface-container-high`, `outline-variant` and `primary`. `color-scheme` follows the surface.
+  - General field: `[field] modes`, `api = "^0.10"`, **Open folder…** and close in the sidebar.
+  - Checked in the development host with dark colours and a pretended general field. **Not checked in headless Croft**: `croft mcp` waits for a Croft fix, on Wiki's decision. The folder picker has not been tried.

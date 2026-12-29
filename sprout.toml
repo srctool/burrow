@@ -1,10 +1,15 @@
 # Burrow's manifest. Reference: Croft's Plugin Model.
 id = "srctool.burrow"
 name = "Burrow"
-version = "0.1.0"
-api = "^0.8"
+version = "0.1.1"
+api = "^0.10"
 license = "MPL-2.0"
 icon = "icon.svg"
+
+# Burrow also works in a general field, where it opens folders itself. Croft only offers a
+# sprout in the kinds of field it lists.
+[field]
+modes = ["project", "general"]
 
 [updates]
 source = "github:srctool/burrow"

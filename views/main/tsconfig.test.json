@@ -6,5 +6,12 @@
     "declaration": false,
     "types": ["node"]
   },
-  "include": ["src/model.ts", "src/model.test.ts"]
+  "include": [
+    "src/model.ts",
+    "src/model.test.ts",
+    "src/theme.ts",
+    "src/theme.test.ts",
+    "src/folders.ts",
+    "src/folders.test.ts"
+  ]
 }

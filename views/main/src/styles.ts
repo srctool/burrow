@@ -9,7 +9,7 @@ export const styles = css`
     display: flex;
     flex-direction: column;
     height: 100vh;
-    color: var(--camo-color-text, CanvasText);
+    color: var(--camo-color-on-surface, CanvasText);
     background: var(--camo-color-surface, Canvas);
     font: 13px/1.4 var(--camo-font-sans, system-ui, sans-serif);
     user-select: none;
@@ -19,8 +19,8 @@ export const styles = css`
   select {
     font: inherit;
     color: inherit;
-    background: var(--camo-color-surface-raised, ButtonFace);
-    border: 1px solid var(--camo-color-border, GrayText);
+    background: var(--camo-color-surface-container-high, ButtonFace);
+    border: 1px solid var(--camo-color-outline-variant, GrayText);
     border-radius: 6px;
     padding: 2px 8px;
   }
@@ -29,11 +29,11 @@ export const styles = css`
   }
   button[aria-pressed="true"],
   .selected {
-    background: var(--camo-color-accent, Highlight);
-    color: var(--camo-color-on-accent, HighlightText);
+    background: var(--camo-color-primary, Highlight);
+    color: var(--camo-color-on-primary, HighlightText);
   }
   :focus-visible {
-    outline: 2px solid var(--camo-color-accent, Highlight);
+    outline: 2px solid var(--camo-color-primary, Highlight);
     outline-offset: -2px;
   }
   .bar {
@@ -41,7 +41,7 @@ export const styles = css`
     align-items: center;
     gap: 6px;
     padding: 4px 8px;
-    border-bottom: 1px solid var(--camo-color-border, GrayText);
+    border-bottom: 1px solid var(--camo-color-outline-variant, GrayText);
   }
   .tabs {
     overflow-x: auto;
@@ -50,7 +50,7 @@ export const styles = css`
     display: flex;
     align-items: center;
     border-radius: 6px;
-    border: 1px solid var(--camo-color-border, GrayText);
+    border: 1px solid var(--camo-color-outline-variant, GrayText);
     white-space: nowrap;
   }
   .tab button {
@@ -58,7 +58,7 @@ export const styles = css`
     background: none;
   }
   .tab.on {
-    background: var(--camo-color-surface-raised, ButtonFace);
+    background: var(--camo-color-surface-container-high, ButtonFace);
     font-weight: 600;
   }
   .crumbs {
@@ -82,7 +82,14 @@ export const styles = css`
     flex: none;
     overflow: auto;
     padding: 8px;
-    border-right: 1px solid var(--camo-color-border, GrayText);
+    border-right: 1px solid var(--camo-color-outline-variant, GrayText);
+  }
+  .place {
+    display: flex;
+  }
+  nav .place .close {
+    width: auto;
+    flex: none;
   }
   nav h2 {
     font-size: 11px;
@@ -165,13 +172,13 @@ export const styles = css`
     width: 220px;
     flex: none;
     overflow-y: auto;
-    border-right: 1px solid var(--camo-color-border, GrayText);
+    border-right: 1px solid var(--camo-color-outline-variant, GrayText);
   }
   .column .row {
     grid-template-columns: 18px minmax(0, 1fr);
   }
   .column .trail {
-    background: var(--camo-color-surface-raised, ButtonFace);
+    background: var(--camo-color-surface-container-high, ButtonFace);
   }
   .gallery {
     flex: 1;
@@ -197,7 +204,7 @@ export const styles = css`
     width: 5px;
     flex: none;
     cursor: col-resize;
-    background: var(--camo-color-border, GrayText);
+    background: var(--camo-color-outline-variant, GrayText);
     opacity: 0.5;
   }
   aside {
@@ -216,7 +223,7 @@ export const styles = css`
     padding: 2px 10px;
     font-size: 12px;
     opacity: 0.7;
-    border-top: 1px solid var(--camo-color-border, GrayText);
+    border-top: 1px solid var(--camo-color-outline-variant, GrayText);
   }
   .overlay {
     position: fixed;
@@ -229,7 +236,7 @@ export const styles = css`
   }
   .sheet {
     background: var(--camo-color-surface, Canvas);
-    border: 1px solid var(--camo-color-border, GrayText);
+    border: 1px solid var(--camo-color-outline-variant, GrayText);
     border-radius: 12px;
     padding: 12px;
     display: flex;

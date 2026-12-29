@@ -21,8 +21,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       '@srctool/sprout':
-        specifier: https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz
-        version: https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz
+        specifier: https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz
+        version: https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz
       lit:
         specifier: ^3.3.3
         version: 3.3.3
@@ -290,9 +290,9 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@srctool/sprout@https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz':
-    resolution: {tarball: https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz}
-    version: 0.8.1
+  '@srctool/sprout@https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz':
+    resolution: {tarball: https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz}
+    version: 0.10.0
 
   '@types/linkify-it@5.0.0':
     resolution: {integrity: sha512-sVDA58zAw4eWAffKOaQH5/5j3XeayukzDk+ewSsnv3p4yJEZHCCzMDiZM8e0OUrRvmpGZ85jf4yDHkHsgBNr9Q==}
@@ -807,7 +807,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@srctool/sprout@https://github.com/srctool/croft/releases/download/v0.8.1/srctool-sprout-0.8.1.tgz': {}
+  '@srctool/sprout@https://github.com/srctool/croft/releases/download/v0.10.0/srctool-sprout-0.10.0.tgz': {}
 
   '@types/linkify-it@5.0.0': {}
 

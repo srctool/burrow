@@ -49,7 +49,7 @@ export class BurrowFind extends BurrowFiles {
         height: 8px;
         margin-left: 3px;
         border-radius: 50%;
-        border: 1px solid var(--camo-color-border, GrayText);
+        border: 1px solid var(--camo-color-outline-variant, GrayText);
       }
       .where {
         opacity: 0.6;
