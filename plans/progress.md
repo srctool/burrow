@@ -93,3 +93,6 @@
   - Dock rules taken from Bloom. Docked under the places or peeking over the view; `mod+\``; width dragged and remembered in the session.
   - List columns now shrink before the name does, so a narrow list keeps names readable.
   - Checked in the development host, dark: counts, opening and picking, dock, peek and close, shortcut, width. Not tried: a narrow window (unit tests only), Croft.
+- M6-11, speed and loop (FR-27). Under the player: speed 0.25× to 2× and **Loop**, reset on the next file.
+  - Checked in the development host: a direct MP4 and a converted AVI, both looping at 2×; the next file starts fresh. Not tried in Croft.
+  - Found, not from this task: a converted video **without sound** fails ("The video's buffer reported an error"), because the stream is declared with AAC. Also in 0.1.1.

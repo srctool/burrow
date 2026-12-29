@@ -12,6 +12,7 @@ import { type Host, message } from "../host.js";
 import type { Item } from "../model.js";
 import { webviewCaps } from "./caps.js";
 import { MsePlayer, webviewPlatform } from "./mseplayer.js";
+import { applyPlayback, FRESH, type Playback, speedsWith } from "./playback.js";
 import { steppedDown } from "./quality.js";
 import type { ReadResult } from "./streampull.js";
 import {
@@ -33,6 +34,7 @@ export class BurrowPlayer extends LitElement {
     played: { state: true },
     url: { state: true },
     failed: { state: true },
+    playback: { state: true },
   };
 
   declare item: Item;
@@ -42,6 +44,7 @@ export class BurrowPlayer extends LitElement {
   declare private played: PlayResult | undefined;
   declare private url: string | undefined;
   declare private failed: { why: string; missing: boolean } | undefined;
+  declare private playback: Playback;
 
   #turn = 0;
   #choice: TrackChoice = {};
@@ -50,6 +53,11 @@ export class BurrowPlayer extends LitElement {
   #last: PlayState | undefined;
   /** Where to go on once the new stream is there. */
   #resumeAt = 0;
+
+  constructor() {
+    super();
+    this.playback = FRESH;
+  }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -61,7 +69,10 @@ export class BurrowPlayer extends LitElement {
     const other =
       changed.has("item") &&
       (before?.uri !== this.item.uri || before.modified !== this.item.modified);
-    if (other) this.#choice = {};
+    if (other) {
+      this.#choice = {};
+      this.#set(FRESH);
+    }
     if (other || changed.has("idle")) void this.#start();
   }
 
@@ -148,6 +159,18 @@ export class BurrowPlayer extends LitElement {
     return this.renderRoot.querySelector("video");
   }
 
+  /** The element is kept from one file to the next, so it is always told. */
+  #set(playback: Playback): void {
+    this.playback = playback;
+    const video = this.#video;
+    if (video) applyPlayback(video, playback);
+  }
+
+  #rated(): void {
+    const speed = this.#video?.playbackRate;
+    if (speed && speed !== this.playback.speed) this.playback = { ...this.playback, speed };
+  }
+
   async #choose(next: TrackChoice): Promise<void> {
     const played = this.played;
     if (!played) return;
@@ -193,6 +216,7 @@ export class BurrowPlayer extends LitElement {
 
   #loaded(): void {
     const video = this.#video;
+    if (video) applyPlayback(video, this.playback);
     if (video && this.#resumeAt > 0) video.currentTime = this.#resumeAt;
     this.#resumeAt = 0;
     void this.#captions();
@@ -258,6 +282,32 @@ export class BurrowPlayer extends LitElement {
     </div>`;
   }
 
+  #controls() {
+    const { speed, loop } = this.playback;
+    return html`<div class="tracks">
+      <label
+        >Speed
+        <select
+          @change=${(e: Event) =>
+            this.#set({ ...this.playback, speed: Number((e.target as HTMLSelectElement).value) })}
+        >
+          ${speedsWith(speed).map(
+            (each) => html`<option value=${each} .selected=${each === speed}>${each}×</option>`,
+          )}
+        </select></label
+      >
+      <label
+        ><input
+          type="checkbox"
+          .checked=${loop}
+          @change=${(e: Event) =>
+            this.#set({ ...this.playback, loop: (e.target as HTMLInputElement).checked })}
+        />
+        Loop</label
+      >
+    </div>`;
+  }
+
   override render() {
     if (this.failed) {
       return html`<p class="note">
@@ -266,8 +316,13 @@ export class BurrowPlayer extends LitElement {
         <button @click=${() => this.#open()}>Open in default app</button>`;
     }
     if (this.idle) return html`<p class="note">Shown in the larger view.</p>`;
-    return html`<video src=${this.url ?? nothing} controls @loadedmetadata=${this.#loaded}></video>
-      ${this.#tracks()}`;
+    return html`<video
+        src=${this.url ?? nothing}
+        controls
+        @loadedmetadata=${this.#loaded}
+        @ratechange=${this.#rated}
+      ></video>
+      ${this.#controls()} ${this.#tracks()}`;
   }
 
   static override styles = css`
