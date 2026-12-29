@@ -983,7 +983,9 @@ export class BurrowApp extends LitElement {
       ${this.quickLook()}${this.overlays()}`;
   }
 
-  protected override firstUpdated(): void {
-    this.#resize.observe(this);
+  protected override updated(_changed: Map<PropertyKey, unknown>): void {
+    // The grid counts its tiles by the room between the panels, not by the window's width.
+    const content = this.renderRoot.querySelector(".content");
+    if (content) this.#resize.observe(content);
   }
 }
