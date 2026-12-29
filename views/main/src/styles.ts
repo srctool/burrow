@@ -36,6 +36,27 @@ export const styles = css`
     outline: 2px solid var(--camo-color-primary, Highlight);
     outline-offset: -2px;
   }
+  .tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 6px;
+  }
+  .tool.wide {
+    padding: 0 10px;
+  }
+  .symbol {
+    display: inline-flex;
+  }
+  .symbol svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
   .bar {
     display: flex;
     align-items: center;

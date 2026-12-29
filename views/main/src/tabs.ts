@@ -317,7 +317,7 @@ export class BurrowTabs extends LitElement {
       </button>
       ${
         active
-          ? html`<button type="button" class="more" aria-label="Tab menu" @click=${this.toggleMenu}>
+          ? html`<button type="button" class="more" aria-label="Tab menu" title="Tab menu" @click=${this.toggleMenu}>
               ▾
             </button>`
           : nothing

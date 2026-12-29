@@ -13,6 +13,7 @@ import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
 import { Host, message } from "./host.js";
+import { symbol } from "./icons.js";
 import {
   clampPanel,
   clampSidebar,
@@ -40,7 +41,6 @@ import {
   stepped,
   type Tab,
   VIEWS,
-  type ViewKind,
 } from "./model.js";
 import { currentPlace, otherRoots, type Place, type Places, pathBase } from "./places-model.js";
 import { styles } from "./styles.js";
@@ -58,7 +58,6 @@ interface Listing {
 }
 
 const TILE = 120;
-const VIEW_ICONS: Record<ViewKind, string> = { list: "☰", grid: "▦", columns: "▥", gallery: "▣" };
 const COLUMNS: [SortKey, string][] = [
   ["name", "Name"],
   ["size", "Size"],
@@ -527,9 +526,9 @@ export class BurrowApp extends LitElement {
     if (!tab || !session) return nothing;
     const root = this.rootFor(tab.uri);
     return html`<div class="bar tools" role="toolbar">
-      <button aria-label="Back" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>‹</button>
-      <button aria-label="Forward" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>›</button>
-      <button aria-label="Up" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>↑</button>
+      <button class="tool" aria-label="Back" title="Back (⌘/Ctrl+[)" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>${symbol("arrowBack")}</button>
+      <button class="tool" aria-label="Forward" title="Forward (⌘/Ctrl+])" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>${symbol("arrowForward")}</button>
+      <button class="tool" aria-label="Up" title="Up one folder (⌘/Ctrl+↑)" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>${symbol("arrowUp")}</button>
       <span class="crumbs">
         ${
           root
@@ -545,15 +544,18 @@ export class BurrowApp extends LitElement {
       ${this.tools()}
       ${VIEWS.map(
         (view, i) => html`<button
+          class="tool"
           aria-label="${view} view"
-          title="${view} (⌘/Ctrl+${i + 1})"
+          title="${view[0]?.toUpperCase()}${view.slice(1)} view (⌘/Ctrl+${i + 1})"
           aria-pressed=${tab.view === view}
           @click=${() => this.change({ ...tab, view })}
         >
-          ${VIEW_ICONS[view]}
+          ${symbol(view)}
         </button>`,
       )}
       <button
+        class="tool"
+        aria-label="Show hidden files"
         aria-pressed=${session.hidden}
         title="Show hidden files"
         @click=${() => {
@@ -561,15 +563,16 @@ export class BurrowApp extends LitElement {
           this.refresh();
         }}
       >
-        .*
+        ${symbol("hidden")}
       </button>
       <button
+        class="tool"
         aria-label="Preview panel"
         title="Preview panel (⌘/Ctrl+I)"
         aria-pressed=${session.panel}
         @click=${() => this.keep({ ...session, panel: !session.panel })}
       >
-        ◧
+        ${symbol("preview")}
       </button>
     </div>`;
   }
@@ -901,11 +904,11 @@ export class BurrowApp extends LitElement {
     }}>
       <div class="sheet quick" role="dialog" aria-label="Quick Look">
         <header>
-          <button aria-label="Previous" @click=${() => this.move(-1, false)}>‹</button>
-          <button aria-label="Next" @click=${() => this.move(1, false)}>›</button>
+          <button aria-label="Previous" title="Previous" @click=${() => this.move(-1, false)}>‹</button>
+          <button aria-label="Next" title="Next" @click=${() => this.move(1, false)}>›</button>
           <strong>${item.name}</strong>
           <button @click=${() => this.open(item)}>Open</button>
-          <button aria-label="Close" @click=${() => (this.quick = false)}>×</button>
+          <button aria-label="Close" title="Close" @click=${() => (this.quick = false)}>×</button>
         </header>
         <burrow-preview .host=${this.host} .item=${item} large .details=${false}></burrow-preview>
       </div>
