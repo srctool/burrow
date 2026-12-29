@@ -21,6 +21,7 @@ A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Win
 ### Fixed
 
 - The gallery no longer leaves a gap under its thumbnails (#101).
+- Grid view no longer hides files behind the side panels (#106).
 
 ### Removed
 
@@ -36,6 +37,7 @@ A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Win
 - Tabs: open many, drag one, use the **▾** menu, close from it. On Windows too.
 - Drag the edge of the sidebar and of the preview panel; reopen: the widths are kept.
 - Gallery view: no empty band under the thumbnails.
+- Grid view with a wide preview panel and a wide sidebar: every file is visible, none cut off at the right.
 - Toolbar, in light and dark: each button is clear and shows its name on hover.
 - On macOS, the sidebar's favourites are the standard folders, not your own Finder sidebar, which other programs cannot read.
 

@@ -12,6 +12,7 @@ The 0.1.2 check that closes a folder with **×** no longer applies: a general fi
 - [ ] Tabs: open many, drag one, use the **▾** menu, close from it. On Windows too.
 - [ ] Drag the edge of the sidebar and of the preview panel; reopen: the widths are kept.
 - [ ] Gallery view: no empty band under the thumbnails.
+- [ ] Grid view with a wide preview panel and a wide sidebar: every file is visible, none cut off at the right.
 - [ ] Toolbar, in light and dark: each button is clear and shows its name on hover.
 - [ ] On macOS, the sidebar's favourites are the standard folders, not your own Finder sidebar, which other programs cannot read.
 
