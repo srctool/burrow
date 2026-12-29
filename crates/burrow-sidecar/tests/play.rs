@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::Duration;
 
 use base64::Engine;
@@ -342,4 +343,38 @@ async fn fr24_without_ffmpeg_there_are_no_media_details() {
         .await
         .unwrap();
     assert_eq!(got, json!({}));
+}
+
+#[tokio::test]
+async fn fr25_a_picture_the_webview_cant_show_is_decoded() {
+    let mut host = Host::with("a.heic", None).await;
+    let heic = Path::new(env!("CARGO_MANIFEST_DIR")).join("../burrow-core/tests/images/tiny.heic");
+    std::fs::copy(heic, host.dir.path().join("a.heic")).unwrap();
+    let got = host
+        .call(
+            "burrow.picture",
+            json!({ "uri": "croft://local/demo/a.heic", "large": false }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got["type"], "image/jpeg");
+    assert_eq!((&got["width"], &got["height"]), (&json!(96), &json!(64)));
+    assert!(
+        !STANDARD
+            .decode(got["image"].as_str().unwrap())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn fr25_a_damaged_picture_says_why() {
+    let mut host = Host::with("a.heic", None).await;
+    let refused = host
+        .call(
+            "burrow.picture",
+            json!({ "uri": "croft://local/demo/a.heic", "large": false }),
+        )
+        .await;
+    assert!(refused.is_err());
 }

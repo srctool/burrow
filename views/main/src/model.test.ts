@@ -13,12 +13,15 @@ import {
   go,
   goBack,
   goForward,
+  handedFile,
   type Item,
+  kindByName,
   MENU_COMMANDS,
   menuCommand,
   menuSwitch,
   moveTab,
   NOTHING,
+  needsDecoder,
   newTab,
   openInTabs,
   otherPane,
@@ -239,4 +242,43 @@ test("FR-20: the app menu splits the tab, and a kept split comes back", () => {
     tabs: [{ ...newTab(ROOT), split: { other: newTab("croft://local/gone/"), side: 0 } }],
   };
   assert.equal(restore(gone, [ROOT])?.tabs[0]?.split, undefined);
+});
+
+test("FR-25 RAW, PSD, JPEG XL, EXR and HDR files are pictures Burrow decodes", () => {
+  for (const name of [
+    "a.cr3",
+    "a.NEF",
+    "a.psd",
+    "a.psb",
+    "a.jxl",
+    "a.exr",
+    "a.hdr",
+    "a.heic",
+    "a.tif",
+  ]) {
+    assert.equal(kindByName(file(name)), "image", name);
+    assert.equal(needsDecoder(name), true, name);
+  }
+  for (const name of ["a.png", "a.jpg", "a.svg", "a.mp4", "raw"]) {
+    assert.equal(needsDecoder(name), false, name);
+  }
+});
+
+test("FR-25 a picture or video picked in Croft opens its folder", () => {
+  for (const name of ["a.cr3", "a.png", "a.mkv"]) {
+    const made = openInTabs(freshSession(ROOT), [`${ROOT}shots/${name}`], [ROOT]);
+    assert.equal(made?.tabs.at(-1)?.uri, `${ROOT}shots`, name);
+    assert.equal(handedFile(`${ROOT}shots/${name}`), `${ROOT}shots/${name}`, name);
+  }
+  assert.equal(handedFile(`${ROOT}a.zip`), undefined);
+});
+
+const file = (name: string) => ({
+  uri: `${ROOT}${name}`,
+  name,
+  kind: "file" as const,
+  size: 1,
+  modified: 1,
+  hidden: false,
+  link: false,
 });

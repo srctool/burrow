@@ -10,7 +10,7 @@ import MarkdownIt from "markdown-it";
 
 import { type Host, message } from "./host.js";
 import "./media/player.js";
-import { formatDate, formatSize, type Item, previewKind } from "./model.js";
+import { formatDate, formatSize, type Item, needsDecoder, previewKind } from "./model.js";
 import {
   detailLines,
   FIT,
@@ -104,6 +104,13 @@ export class BurrowPreview extends LitElement {
     this.media = undefined;
     const kind = previewKind(item);
     try {
+      if (kind === "image" && needsDecoder(item.name)) {
+        const made = await this.host.picture(item.uri, true, item.modified);
+        if (asked !== this.#asked) return;
+        if (!made) return set({ as: "info", why: "Burrow can't read this picture." });
+        this.media = { width: made.width, height: made.height };
+        return set({ as: "image", url: made.url });
+      }
       if (kind === "image") {
         // The cache handles big and odd formats; the stream is the fallback.
         const url =

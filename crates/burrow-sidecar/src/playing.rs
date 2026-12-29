@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use burrow_core::video;
+use burrow_core::{picture, video};
 
 use croft_protocol::RpcError;
 use serde::de::DeserializeOwned;
@@ -29,6 +29,8 @@ struct State {
     processes: Processes,
     /// A folder of videos asks for all its pictures at once; FFmpeg makes a few at a time.
     pictures: Semaphore,
+    /// A decode may take hundreds of megabytes, so two run at once (NFR-5).
+    decodes: Semaphore,
 }
 
 impl Default for State {
@@ -37,6 +39,7 @@ impl Default for State {
             player: Player::default(),
             processes: Processes::default(),
             pictures: Semaphore::new(2),
+            decodes: Semaphore::new(2),
         }
     }
 }
@@ -105,6 +108,39 @@ async fn described(state: &State, ctx: &Context, path: &Path) -> Result<Value, R
     Ok(got)
 }
 
+/// A grid tile's longer side, and a preview's.
+const TILE: u32 = EDGE;
+const PREVIEW: u32 = 2048;
+
+#[derive(Deserialize)]
+struct PictureParams {
+    uri: String,
+    large: bool,
+}
+
+/// A picture the webview can't show, decoded to one it can (FR-25). `width` and `height` are the
+/// original's.
+async fn decoded(state: &State, path: PathBuf, large: bool) -> Result<Value, RpcError> {
+    // The gate is never closed.
+    let _turn = state.decodes.acquire().await;
+    let edge = if large { PREVIEW } else { TILE };
+    let made = tokio::task::spawn_blocking(move || picture::scaled(&path, edge))
+        .await
+        .map_err(|failed| unreadable(&failed))?
+        .map_err(|failed| unreadable(&failed))?;
+    Ok(json!({
+        "image": STANDARD.encode(made.data),
+        "type": if made.png { "image/png" } else { "image/jpeg" },
+        "width": made.width,
+        "height": made.height,
+    }))
+}
+
+fn unreadable(failed: &dyn std::fmt::Display) -> RpcError {
+    let why = format!("The picture can't be read: {failed}");
+    error(croft_protocol::ErrorCode::NotAvailable, why)
+}
+
 fn params<T: DeserializeOwned>(args: Value) -> Result<T, RpcError> {
     serde_json::from_value(args)
         .map_err(|e| error(croft_protocol::ErrorCode::InvalidParams, e.to_string()))
@@ -130,6 +166,7 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
     let state = Arc::new(State::default());
     let videos = (state.clone(), service.clone(), dev.clone());
     let media = videos.clone();
+    let stills = videos.clone();
     let (play, seek, tracks, stop, subtitles) = (
         (state.clone(), service.clone(), dev.clone()),
         state.clone(),
@@ -207,6 +244,14 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
                 let params: VideoParams = params(args)?;
                 let path = file(&service, &dev, &ctx, &params.uri).await?;
                 described(&state, &ctx, &path).await
+            }
+        })
+        .method("burrow.picture", move |ctx, args: Value| {
+            let (state, service, dev) = stills.clone();
+            async move {
+                let params: PictureParams = params(args)?;
+                let path = file(&service, &dev, &ctx, &params.uri).await?;
+                decoded(&state, path, params.large).await
             }
         })
         .notification("process.output", move |_, params: Value| {

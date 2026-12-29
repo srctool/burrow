@@ -40,6 +40,20 @@ patterns = [
   "*.tar", "*.tar.gz", "*.tgz", "*.tar.bz2", "*.tbz2", "*.tar.xz", "*.txz",
 ]
 
+[[contributes.openers]]
+id = "media"
+part = "browse"
+view = "main"
+access = "read"
+patterns = [
+  "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.svg", "*.avif", "*.ico",
+  "*.heic", "*.heif", "*.hif", "*.tif", "*.tiff", "*.psd", "*.psb", "*.jxl", "*.exr", "*.hdr",
+  "*.cr2", "*.cr3", "*.crw", "*.nef", "*.nrw", "*.arw", "*.srf", "*.sr2", "*.raf", "*.orf",
+  "*.rw2", "*.dng", "*.pef", "*.srw", "*.x3f", "*.3fr", "*.erf", "*.kdc", "*.mrw", "*.iiq",
+  "*.mp4", "*.m4v", "*.webm", "*.mov", "*.mkv", "*.ogv", "*.avi", "*.wmv", "*.flv",
+  "*.m2ts", "*.mts", "*.mpg", "*.mpeg", "*.3gp", "*.vob",
+]
+
 # Burrow's part of Croft's app menu (ADR-51). No keybindings: the view takes its own keys.
 [[contributes.commands]]
 id = "burrow.newTab"

@@ -79,3 +79,9 @@
   - Sidecar: `burrow.media {uri} → {width?, height?, durationMs?, codecs?}` from `ffprobe`, empty without FFmpeg. For the vault's `03 - Protocol`.
   - Full screen asks Croft (`ui.setFullScreen`); if refused, Quick Look fills the view.
   - Checked in the development host with generated files: size, length, codec, zoom, pan, fit, keys, Quick Look filling the view. The host has no full screen, and pinch was not tried. Not tried in Croft.
+- M6-9 (#69): picture formats (FR-25). HEIC, TIFF, PSD, JPEG XL, EXR, HDR and camera RAW (embedded JPEG only) show in grid, preview, Quick Look and gallery; pictures and videos picked in Croft open their folder with Quick Look.
+  - Decoders taken from Bloom (`burrow-core/src/picture.rs`), without pages; files over 256 MB are not decoded, two at a time, nothing kept on disk.
+  - Sidecar: `burrow.picture {uri, large} → {image, type, width, height}`. For the vault's `03 - Protocol`.
+  - New `[[contributes.openers]]` `media`.
+  - A TIFF in YCbCr (some tools write it) has no picture: the `tiff` crate can't read it.
+  - Checked in the development host with generated HEIC, TIFF, RAW-like and EXR files and a damaged PSD. No real camera file, and opening from Croft was not tried (the host can't send it).
