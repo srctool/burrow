@@ -36,6 +36,7 @@ pub const METHODS: &[&str] = &[
     "burrow.places.move",
     "burrow.list",
     "burrow.info",
+    "burrow.paths",
     "burrow.read",
     "burrow.session.get",
     "burrow.session.set",
@@ -150,6 +151,11 @@ struct ReadParams {
 struct TransferParams {
     sources: Vec<String>,
     into: String,
+}
+
+#[derive(Deserialize)]
+struct PathsParams {
+    uris: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -443,6 +449,9 @@ impl Service {
                     if let Some(uri) = opened.uri_of(&real(&place.path)) {
                         entry["uri"] = uri.into();
                     }
+                    if machine.home.as_deref() == Some(place.path.as_path()) {
+                        entry["home"] = true.into();
+                    }
                     entry
                 })
                 .collect()
@@ -593,6 +602,16 @@ impl Service {
                 }
                 let items = list::folder(&roots, &path, p.hidden)?;
                 Ok(json!({ "items": self.tagged_items(&roots, items) }))
+            }
+            "burrow.paths" => {
+                let p: PathsParams = params(args)?;
+                let roots = self.roots();
+                let paths = p
+                    .uris
+                    .iter()
+                    .map(|uri| Ok(roots.resolve(uri)?.to_string_lossy().into_owned()))
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(json!({ "paths": paths }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;

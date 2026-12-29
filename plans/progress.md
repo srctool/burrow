@@ -38,3 +38,4 @@
 - #101: the gallery's thumbnail strip no longer leaves a gap under it (the virtualizer's inline 150px minimum). Checked by measuring in the dev host.
 - #100: toolbar buttons are 32px with Material Symbols (Croft's set, @material-symbols/svg-400, Apache-2.0, in NOTICES.txt) and every one has a hover name. Seen in the dev host, dark theme.
 - #106: the grid counts its tiles by the content area's width, so no tile hides behind a panel. Checked in the dev host, resizing the preview panel.
+- #109 (FR-37): Material Symbols light (@material-symbols/svg-300) replaces the emoji; kind names, short dates, "--" for folder size, row hover, folder details in an empty preview panel, gallery selects its first item, search says where it looks, Copy path copies real paths (burrow.paths). Tried in the dev host, not in Croft.

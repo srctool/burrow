@@ -119,7 +119,7 @@ export const styles = css`
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 80px) minmax(0, 180px);
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 140px) minmax(0, 180px);
     gap: 8px;
     width: 100%;
     box-sizing: border-box;
@@ -131,6 +131,19 @@ export const styles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .row[role="option"]:hover:not(.selected) {
+    background: var(--camo-color-surface-container-high, ButtonFace);
+  }
+  .row .symbol,
+  nav .symbol {
+    vertical-align: -4px;
+    opacity: 0.75;
+  }
+  .row .symbol svg,
+  nav .symbol svg {
+    width: 17px;
+    height: 17px;
   }
   .head button {
     border: 0;
@@ -176,6 +189,7 @@ export const styles = css`
   }
   .column .row {
     grid-template-columns: 18px minmax(0, 1fr);
+    gap: 6px;
   }
   .column .trail {
     background: var(--camo-color-surface-container-high, ButtonFace);

@@ -13,19 +13,19 @@ import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
 import { Host, message } from "./host.js";
-import { symbol } from "./icons.js";
+import { type Glyph, symbol } from "./icons.js";
 import {
   clampPanel,
   clampSidebar,
   closeTab,
   crumbs,
-  formatDate,
   formatSize,
   freshSession,
   go,
   goBack,
   goForward,
   type Item,
+  kindLabel,
   moveTab,
   NOTHING,
   nameOf,
@@ -37,6 +37,7 @@ import {
   type Session,
   type SortKey,
   select,
+  shortDate,
   sortItems,
   stepped,
   type Tab,
@@ -206,7 +207,7 @@ export class BurrowApp extends LitElement {
       if (inNewTab) this.addTab(uri);
       else this.navigate(uri);
     } catch (error) {
-      this.failed = message(error);
+      this.failed = `${place.name}: ${message(error)}`;
     }
   }
 
@@ -592,7 +593,7 @@ export class BurrowApp extends LitElement {
             @click=${() => this.navigate(root.uri)}
             @auxclick=${() => this.addTab(root.uri)}
           >
-            📁 ${root.name}
+            ${symbol("folder")} ${root.name}
           </button>`,
         )}`;
     }
@@ -604,16 +605,16 @@ export class BurrowApp extends LitElement {
       file: "",
       uri: r.uri,
     }));
-    const section = (title: string, glyph: string, list: Place[], mine = false) =>
+    const section = (title: string, glyph: Glyph, list: Place[], mine = false) =>
       list.length
         ? html`<h2>${title}</h2>
             ${list.map((place) => this.placeButton(place, glyph, current, mine && !!place.file))}`
         : nothing;
-    return html`${section("Favourites", "📁", [...places.favourites, ...others], true)}
-    ${section("Cloud", "☁️", places.cloud)} ${section("Disks", "💽", places.disks)}`;
+    return html`${section("Favourites", "folder", [...places.favourites, ...others], true)}
+    ${section("Cloud", "cloud", places.cloud)} ${section("Disks", "disk", places.disks)}`;
   }
 
-  private placeButton(place: Place, glyph: string, current: string | undefined, mine: boolean) {
+  private placeButton(place: Place, glyph: Glyph, current: string | undefined, mine: boolean) {
     return html`<button
       title=${place.name}
       data-favourite=${mine ? place.file : nothing}
@@ -634,7 +635,7 @@ export class BurrowApp extends LitElement {
         if (mine && e.button === 0) this.dragPlace(place.file, e);
       }}
     >
-      ${glyph} ${place.name}
+      ${symbol(place.home ? "home" : glyph)} ${place.name}
     </button>`;
   }
 
@@ -695,9 +696,9 @@ export class BurrowApp extends LitElement {
       @contextmenu=${on.menu}
     >
       <span>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
-      <span>${item.kind === "folder" ? "" : formatSize(item.size)}</span>
-      <span>${item.kind === "folder" ? "Folder" : (item.name.split(".").slice(1).at(-1) ?? "")}</span>
-      <span>${formatDate(item.modified)}</span>
+      <span>${item.kind === "folder" ? "--" : formatSize(item.size)}</span>
+      <span>${kindLabel(item)}</span>
+      <span>${shortDate(item.modified)}</span>
     </div>`;
   }
 
@@ -892,8 +893,32 @@ export class BurrowApp extends LitElement {
       this.keep({ ...session, panelWidth: clampPanel(width) }),
     )}
       <aside style="width:${session.panelWidth}px" aria-label="Preview">
-        <burrow-preview .host=${this.host} .item=${this.focused()}></burrow-preview>
+        <burrow-preview
+          .host=${this.host}
+          .item=${this.focused()}
+          .folder=${this.folderSummary()}
+        ></burrow-preview>
       </aside>`;
+  }
+
+  /** The place a tab is in, as the sidebar or the path bar names it. */
+  protected placeName(): string {
+    const tab = this.tab;
+    if (!tab || !this.general) return "";
+    const places = this.sidebarPlaces;
+    const current = places ? currentPlace(places, tab.uri) : undefined;
+    const all = places ? [...places.favourites, ...places.cloud, ...places.disks] : [];
+    return all.find((p) => p.file === current)?.name ?? this.rootFor(tab.uri)?.name ?? "";
+  }
+
+  /** What the preview panel shows with nothing picked. */
+  private folderSummary(): { name: string; count: number } | undefined {
+    const tab = this.tab;
+    if (!tab || !this.listings.get(tab.uri)?.items) return undefined;
+    const root = this.rootFor(tab.uri);
+    const name =
+      root?.uri.replace(/\/$/, "") === tab.uri.replace(/\/$/, "") ? root.name : nameOf(tab.uri);
+    return { name, count: this.items().length };
   }
 
   private quickLook() {
@@ -987,5 +1012,10 @@ export class BurrowApp extends LitElement {
     // The grid counts its tiles by the room between the panels, not by the window's width.
     const content = this.renderRoot.querySelector(".content");
     if (content) this.#resize.observe(content);
+    // A gallery always has something picked, so the large view and the panel agree.
+    if (this.tab?.view === "gallery" && !this.selection.focus) {
+      const first = this.items()[0];
+      if (first) this.choose(first.uri);
+    }
   }
 }

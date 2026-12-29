@@ -36,6 +36,39 @@ fn fr1_a_view_browses_and_reads_by_address_only() {
 }
 
 #[test]
+fn fr37_copy_path_gives_the_real_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a b.md"), "x").unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let got = service
+        .handle(
+            "burrow.paths",
+            json!({ "uris": ["croft://local/p1/a b.md", "croft://local/p1/"] }),
+        )
+        .unwrap();
+    let real = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
+    let paths: Vec<&str> = got["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .collect();
+    assert_eq!(paths.len(), 2);
+    assert!(paths[0].ends_with("a b.md"));
+    assert_eq!(
+        std::fs::canonicalize(paths[1]).map(real).unwrap(),
+        std::fs::canonicalize(dir.path()).map(real).unwrap()
+    );
+    let refused = service.handle("burrow.paths", json!({ "uris": ["croft://local/p2/x"] }));
+    assert!(refused.is_err());
+}
+
+#[test]
 fn fr3_the_session_comes_back_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let first = Service::default();
