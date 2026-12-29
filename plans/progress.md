@@ -95,4 +95,5 @@
   - Checked in the development host, dark: counts, opening and picking, dock, peek and close, shortcut, width. Not tried: a narrow window (unit tests only), Croft.
 - M6-11, speed and loop (FR-27). Under the player: speed 0.25× to 2× and **Loop**, reset on the next file.
   - Checked in the development host: a direct MP4 and a converted AVI, both looping at 2×; the next file starts fresh. Not tried in Croft.
-  - Found, not from this task: a converted video **without sound** fails ("The video's buffer reported an error"), because the stream is declared with AAC. Also in 0.1.1.
+  - Found, not from this task: a converted video **without sound** fails ("The video's buffer reported an error"), because the stream is declared with AAC. (Not in 0.1.x: conversion is M6 only.)
+- #88, silent converted video: the stream's type now names AAC only when the file has sound. Checked in the development host with a generated silent AVI.
