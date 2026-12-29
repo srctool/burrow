@@ -62,7 +62,7 @@ export class BurrowFiles extends BurrowApp {
         min-width: 200px;
         padding: 4px;
         background: var(--camo-color-surface, Canvas);
-        border: 1px solid var(--camo-color-border, GrayText);
+        border: 1px solid var(--camo-color-outline-variant, GrayText);
         border-radius: 8px;
         box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
       }
@@ -76,14 +76,14 @@ export class BurrowFiles extends BurrowApp {
         text-align: left;
       }
       .menu button:hover:enabled {
-        background: var(--camo-color-surface-raised, ButtonFace);
+        background: var(--camo-color-surface-container-high, ButtonFace);
       }
       .menu kbd {
         opacity: 0.6;
         font: inherit;
       }
       .jobs {
-        border-top: 1px solid var(--camo-color-border, GrayText);
+        border-top: 1px solid var(--camo-color-outline-variant, GrayText);
         padding: 4px 10px;
       }
       .job {

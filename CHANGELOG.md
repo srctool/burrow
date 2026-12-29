@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-29
+
+A fix release, a pre-release. It needs Croft 0.10.0 or later. It was not checked in headless Croft; see "Check by hand".
+
+### Fixed
+
+- Burrow follows Croft's theme: it asked for colour names Croft doesn't send, so a dark theme showed black text on a dark background and light buttons (#81).
+- Burrow opens in a general field, where it picks folders with **Open folder…** and closes them again (#82).
+
+### Check by hand
+
+- In a project field, dark theme then light theme: file names, column headings, sidebar, path, status bar and buttons are all readable; switching theme while Burrow is open changes it.
+- In a general field: Burrow can be added and opened; **Open folder…** shows the system picker; the folder is listed and files preview; **×** closes it; quit Croft, reopen, and the folder is still there.
+
 ## [0.1.0] - 2026-12-26
 
 The first release, a pre-release: nothing in it has been tried in a real Croft window yet.
