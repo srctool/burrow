@@ -29,6 +29,7 @@ pub const METHODS: &[&str] = &[
     "burrow.roots",
     "burrow.list",
     "burrow.tree",
+    "burrow.folders",
     "burrow.info",
     "burrow.read",
     "burrow.session.get",
@@ -63,6 +64,8 @@ pub const METHODS: &[&str] = &[
 pub const READ_MAX: u64 = 1 << 20;
 /// More files than this in one folder's tree are not shown.
 const TREE_MAX: usize = 10_000;
+/// Folders shown in the tree at most.
+const FOLDERS_MAX: usize = 5_000;
 const SESSION_MAX: usize = 256 * 1024;
 
 #[derive(Default)]
@@ -429,6 +432,13 @@ impl Service {
                 let path = roots.resolve(&p.uri)?;
                 let (items, capped) = list::tree(&roots, &path, p.hidden, TREE_MAX)?;
                 Ok(json!({ "items": self.tagged_items(&roots, items), "capped": capped }))
+            }
+            "burrow.folders" => {
+                let p: ListParams = params(args)?;
+                let roots = self.roots();
+                let path = roots.resolve(&p.uri)?;
+                let (folders, capped) = list::folders(&roots, &path, p.hidden, FOLDERS_MAX)?;
+                Ok(json!({ "folders": folders, "capped": capped }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;

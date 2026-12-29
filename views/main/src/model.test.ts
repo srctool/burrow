@@ -282,3 +282,9 @@ const file = (name: string) => ({
   hidden: false,
   link: false,
 });
+
+test("FR-26 whether the folder tree is docked, and how wide, is remembered", () => {
+  assert.deepEqual([freshSession(ROOT).treeDocked, freshSession(ROOT).treeWidth], [false, 240]);
+  const kept = restore({ ...freshSession(ROOT), treeDocked: true, treeWidth: 5000 }, [ROOT]);
+  assert.deepEqual([kept?.treeDocked, kept?.treeWidth], [true, 640]);
+});

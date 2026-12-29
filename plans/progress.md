@@ -89,3 +89,7 @@
   - Theme: the view asked for `text`, `surface-raised`, `border` and `accent`; Croft sends `on-surface`, `surface-container-high`, `outline-variant` and `primary`. `color-scheme` follows the surface.
   - General field: `[field] modes`, `api = "^0.10"`, **Open folder…** and close in the sidebar.
   - Checked in the development host with dark colours and a pretended general field. **Not checked in headless Croft**: `croft mcp` waits for a Croft fix, on Wiki's decision. The folder picker has not been tried.
+- M6-10, folder tree (FR-26). New sidecar method `burrow.folders` (uri, hidden) -> folders with direct file counts, at most 5,000; vault 03 Protocol does not list it yet.
+  - Dock rules taken from Bloom. Docked under the places or peeking over the view; `mod+\``; width dragged and remembered in the session.
+  - List columns now shrink before the name does, so a narrow list keeps names readable.
+  - Checked in the development host, dark: counts, opening and picking, dock, peek and close, shortcut, width. Not tried: a narrow window (unit tests only), Croft.

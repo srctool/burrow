@@ -296,3 +296,24 @@ fn fr23_a_view_lists_a_folder_with_its_subfolders() {
     let refused = service.handle("burrow.tree", json!({ "uri": "croft://local/p2/" }));
     assert_eq!(refused.unwrap_err().code, "burrow-location-open-denied");
 }
+
+#[test]
+fn fr26_a_view_asks_for_the_folder_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    std::fs::write(dir.path().join("sub/a.png"), "x").unwrap();
+    let service = Service::default();
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let got = service
+        .handle("burrow.folders", json!({ "uri": "croft://local/p1/" }))
+        .unwrap();
+    assert_eq!(
+        got["folders"][1],
+        json!({ "uri": "croft://local/p1/sub", "name": "sub", "files": 1 })
+    );
+    assert_eq!(got["capped"], false);
+}

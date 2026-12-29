@@ -3,6 +3,8 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
+import { clampWidth, NARROW_PX, TREE_WIDTH, TreeDock } from "./dock.js";
+import "./folder-tree.js";
 import { isGeneral, openFolder, projectOf } from "./folders.js";
 import "./preview.js";
 import { applyTheme } from "./theme.js";
@@ -143,6 +145,14 @@ export class BurrowApp extends LitElement {
     this.fit();
   });
   #keys = (event: KeyboardEvent) => this.onKey(event);
+  #tree = new TreeDock(
+    {
+      set: (run, ms) => window.setTimeout(run, ms),
+      clear: (handle) => window.clearTimeout(handle as number),
+    },
+    () => this.requestUpdate(),
+  );
+  #sized = () => this.#tree.setNarrow(window.innerWidth < NARROW_PX);
   #unheard: (() => void) | undefined;
 
   constructor() {
@@ -161,6 +171,8 @@ export class BurrowApp extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
+    window.addEventListener("resize", this.#sized);
+    this.#sized();
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     // The host draws its own way out of full screen.
     this.#unheard = this.host.onFullScreen((on) => {
@@ -244,6 +256,7 @@ export class BurrowApp extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.#keys);
+    window.removeEventListener("resize", this.#sized);
     this.#resize.disconnect();
     for (const stop of this.#watches.values()) stop();
     this.#unheard?.();
@@ -265,6 +278,7 @@ export class BurrowApp extends LitElement {
       const uris = roots.map((r) => r.uri);
       const kept = await this.host.call<{ session: unknown }>("burrow.session.get");
       this.session = restore(kept.session, uris) ?? freshSession(first.uri);
+      this.#tree.restore(this.session.treeDocked);
       this.fit();
       this.show();
     } catch (error) {
@@ -627,6 +641,7 @@ export class BurrowApp extends LitElement {
     const target = event.composedPath()[0] as HTMLElement | undefined;
     if (target?.matches?.("input, textarea, select, video, audio")) return false;
     if (event.key === "Escape") {
+      if (this.#tree.escape()) return true;
       if (this.quick) this.quick = false;
       else this.selection = NOTHING;
       return true;
@@ -643,6 +658,7 @@ export class BurrowApp extends LitElement {
     };
     if (mod) {
       if (event.key === "\\") return done(this.toggleSplit());
+      if (event.key === "`") return done(this.dockTree());
       const view = VIEWS[Number(event.key) - 1];
       if (view) return done(this.change({ ...tab, view }));
       switch (event.key.toLowerCase()) {
@@ -751,6 +767,16 @@ export class BurrowApp extends LitElement {
     if (!tab || !session) return nothing;
     const root = this.rootFor(tab.uri);
     return html`<div class="bar" role="toolbar">
+      <button
+        aria-label="Folder tree"
+        title="Folder tree (⌘/Ctrl+\`)"
+        aria-pressed=${this.#tree.takesSpace}
+        @pointerenter=${() => this.#tree.enter()}
+        @pointerleave=${() => this.#tree.leave()}
+        @click=${() => this.dockTree()}
+      >
+        ☰
+      </button>
       <button aria-label="Back" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>‹</button>
       <button aria-label="Forward" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>›</button>
       <button aria-label="Up" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>↑</button>
@@ -1166,6 +1192,87 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
+  /** A click on the tree's button, or `mod+\``: dock or undock. */
+  private dockTree(): void {
+    this.#tree.click();
+    if (this.session) this.keep({ ...this.session, treeDocked: this.#tree.docked });
+  }
+
+  private folderTree() {
+    const tab = this.tab;
+    const root = tab && this.rootFor(tab.uri);
+    if (!tab || !root) return nothing;
+    return html`<h2>Folders</h2>
+      <burrow-tree
+        .host=${this.host}
+        root=${root.uri}
+        name=${root.name}
+        current=${tab.uri}
+        .dotted=${this.showsHidden()}
+        @pick=${(e: CustomEvent<string>) => {
+          this.#tree.pick();
+          this.navigate(e.detail);
+        }}
+      ></burrow-tree>`;
+  }
+
+  /** The sidebar: the places, and the docked tree under them with a handle for its width. */
+  private side() {
+    const session = this.session;
+    const docked = this.#tree.takesSpace;
+    const size = (width: number) =>
+      this.session && this.keep({ ...this.session, treeWidth: clampWidth(width) });
+    return html`<nav
+        aria-label="Places"
+        style=${docked && session ? `width:${session.treeWidth}px` : ""}
+      >
+        ${this.sidebar()}${docked ? this.folderTree() : nothing}
+      </nav>
+      ${
+        docked && session
+          ? html`<div
+              class="split"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize the folder tree"
+              aria-valuenow=${session.treeWidth}
+              tabindex="0"
+              @keydown=${(e: KeyboardEvent) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                e.stopPropagation();
+                const step = e.key === "ArrowRight" ? TREE_WIDTH.step : -TREE_WIDTH.step;
+                size(session.treeWidth + step);
+              }}
+              @pointerdown=${(down: PointerEvent) => {
+                const bar = down.currentTarget as HTMLElement;
+                bar.setPointerCapture(down.pointerId);
+                const from = session.treeWidth - down.clientX;
+                const move = (e: PointerEvent) => size(from + e.clientX);
+                bar.addEventListener("pointermove", move);
+                bar.addEventListener(
+                  "pointerup",
+                  () => bar.removeEventListener("pointermove", move),
+                  { once: true },
+                );
+              }}
+            ></div>`
+          : nothing
+      }
+      ${
+        this.#tree.peeking
+          ? html`<div
+              class="peek"
+              style="width:${session?.treeWidth}px"
+              @pointerenter=${() => this.#tree.enter()}
+              @pointerleave=${() => this.#tree.leave()}
+            >
+              ${this.folderTree()}
+            </div>`
+          : nothing
+      }`;
+  }
+
   private previewPanel() {
     const session = this.session;
     if (!session || !panelShown(session)) return nothing;
@@ -1267,7 +1374,7 @@ export class BurrowApp extends LitElement {
     const capped = this.deep() && this.trees.get(this.tab?.uri ?? "")?.capped;
     return html`${this.tabBar()}${this.toolBar()}
       <div class="main">
-        <nav aria-label="Places">${this.sidebar()}</nav>
+        ${this.side()}
         <div
           class="content"
           @contextmenu=${(e: MouseEvent) => {

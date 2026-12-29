@@ -78,6 +78,7 @@ export const styles = css`
     padding: 2px 4px;
   }
   .main {
+    position: relative;
     flex: 1;
     display: flex;
     min-height: 0;
@@ -96,7 +97,20 @@ export const styles = css`
     width: auto;
     flex: none;
   }
-  nav h2 {
+  .peek {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    overflow: auto;
+    padding: 8px;
+    background: var(--camo-color-surface-container-high, Canvas);
+    border-right: 1px solid var(--camo-color-outline-variant, GrayText);
+    box-shadow: 4px 0 16px rgb(0 0 0 / 30%);
+  }
+  nav h2,
+  .peek h2 {
     font-size: 11px;
     opacity: 0.6;
     margin: 8px 0 4px;
@@ -146,7 +160,7 @@ export const styles = css`
     white-space: nowrap;
   }
   .pane .row {
-    grid-template-columns: minmax(0, 1fr) 70px 50px 130px;
+    grid-template-columns: minmax(120px, 1fr) minmax(0, 70px) minmax(0, 50px) minmax(0, 130px);
   }
   .pane .column .row {
     grid-template-columns: 18px minmax(0, 1fr);
@@ -169,7 +183,7 @@ export const styles = css`
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 90px 80px 180px;
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 80px) minmax(0, 180px);
     gap: 8px;
     width: 100%;
     box-sizing: border-box;
