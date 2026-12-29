@@ -487,6 +487,8 @@ fn codec_string(codec: &str, profile: Option<&str>, level: Option<i64>) -> Strin
 
 /// What a conversion makes: H.264 and AAC in fragmented MP4.
 const TRANSCODE_TYPE: &str = "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"";
+/// A buffer refuses a stream that lacks a track its type names.
+const TRANSCODE_SILENT_TYPE: &str = "video/mp4; codecs=\"avc1.640028\"";
 const TRANSCODE_AUDIO_TYPE: &str = "audio/mp4; codecs=\"mp4a.40.2\"";
 
 /// How a file is played, and the type the player is told.
@@ -607,10 +609,10 @@ fn plan_inside(
         }
     }
     // A conversion plays whatever FFmpeg reads, if the viewer can append what it makes.
-    let target = if has_video {
-        TRANSCODE_TYPE
-    } else {
-        TRANSCODE_AUDIO_TYPE
+    let target = match (has_video, audio.is_some()) {
+        (true, true) => TRANSCODE_TYPE,
+        (true, false) => TRANSCODE_SILENT_TYPE,
+        (false, _) => TRANSCODE_AUDIO_TYPE,
     };
     let mut needs = Vec::new();
     if has_video {

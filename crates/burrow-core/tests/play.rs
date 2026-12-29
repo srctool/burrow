@@ -163,6 +163,17 @@ fn fr19_a_direct_plan_names_the_containers_type_and_a_conversion_the_stream_type
 }
 
 #[test]
+fn fr19_a_video_without_sound_is_converted_to_a_stream_without_sound() {
+    let mut silent = fixture("avi_mpeg4");
+    silent.audio.clear();
+    let decision = plan(&silent, &webkit()).unwrap();
+    assert_eq!(
+        (decision.plan, decision.mime.as_str()),
+        (Plan::Transcode, "video/mp4; codecs=\"avc1.640028\"")
+    );
+}
+
+#[test]
 fn fr19_a_viewer_that_cannot_append_h264_and_aac_gets_no_conversion() {
     let nothing = caps(&["video/mp4; codecs=\"avc1.640028\""], &[]);
     assert_eq!(
