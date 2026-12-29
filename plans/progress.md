@@ -26,3 +26,10 @@
   - Theme: the view asked for `text`, `surface-raised`, `border` and `accent`; Croft sends `on-surface`, `surface-container-high`, `outline-variant` and `primary`. `color-scheme` follows the surface.
   - General field: `[field] modes`, `api = "^0.10"`, **Open folder…** and close in the sidebar.
   - Checked in the development host with dark colours and a pretended general field. **Not checked in headless Croft**: `croft mcp` waits for a Croft fix, on Wiki's decision. The folder picker has not been tried.
+- 0.1.2: a general field opens the home folder by itself (#92; Wiki, 2026-12-29: "it just automatically open like finder"), and the start folder is a setting.
+  - An empty general field opens it once per view. Croft asks before the first read; **Always allow** ends the question. A "no", or closing the folder, leaves the **Open folder…** screen.
+  - Setting `startFolder` (kind `path`) on Croft's Settings page, per field; empty means home. A folder that is gone gives way to home. A change shows the next time Burrow opens.
+  - New sidecar method `burrow.home` (path?) -> `uri`; vault 03 Protocol does not list it, and the requirement and screen are not in the vault yet.
+  - No Croft change needed: `projects.open { uri }` asks once. Listing places and volumes still waits on croft#309.
+  - The development host's `GENERAL=1` starts with no folders, with the given folder as home; `START=` sets the setting.
+  - **Not tried in Croft**: neither the permission question, the Settings page, nor a real home folder.

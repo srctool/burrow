@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { isGeneral, openFolder, projectOf } from "./folders.js";
+import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
 
 /** A host that answers each method from a table; an `Error` is thrown. */
 function host(answers: Record<string, unknown>) {
@@ -46,4 +46,73 @@ test("FR-1 closing the folder picker opens nothing, and a failure is told", asyn
 test("FR-1 a root's address names its project, so it can be closed", () => {
   assert.equal(projectOf("croft://local/p7/"), "p7");
   assert.equal(projectOf("croft://local/p7"), "p7");
+});
+
+/** A host and sidecar with a home folder; `refused` fails `projects.open` of those folders. */
+function withHome(setting?: string, refused: Record<string, number> = {}) {
+  const opened: string[] = [];
+  const sidecar: unknown[] = [];
+  const open = new Home(
+    async <T>(method: string, params?: unknown): Promise<T> => {
+      if (method === "settings.get") return { value: setting ?? "" } as T;
+      const { uri } = params as { uri: string };
+      opened.push(uri);
+      const code = refused[uri];
+      if (code) throw Object.assign(new Error("No."), { code });
+      return { project: { id: "p" } } as T;
+    },
+    async <T>(_method: string, params?: unknown): Promise<T> => {
+      sidecar.push(params);
+      const { path } = params as { path?: string };
+      return { uri: `file://${path ?? "/Users/me"}` } as T;
+    },
+  );
+  return { open, opened, sidecar };
+}
+
+test("FR-1 an empty general field opens the home folder by itself", async () => {
+  const home = withHome();
+  assert.equal(await home.open.first(true, 0), true);
+  assert.deepEqual(home.opened, ["file:///Users/me"]);
+});
+
+test("FR-1 the folder set in Croft's Settings is opened instead of home", async () => {
+  const home = withHome("/Users/me/work");
+  assert.equal(await home.open.first(true, 0), true);
+  assert.deepEqual(home.sidecar, [{ path: "/Users/me/work" }]);
+  assert.deepEqual(home.opened, ["file:///Users/me/work"]);
+});
+
+test("FR-1 a set folder that is gone gives way to home", async () => {
+  const home = withHome("/gone", { "file:///gone": -32002 });
+  assert.equal(await home.open.first(true, 0), true);
+  assert.deepEqual(home.opened, ["file:///gone", "file:///Users/me"]);
+});
+
+test("FR-1 refusing the set folder asks about no other", async () => {
+  const home = withHome("/private", { "file:///private": -32000 });
+  assert.equal(await home.open.first(true, 0), false);
+  assert.deepEqual(home.opened, ["file:///private"]);
+});
+
+test("FR-1 a project field and a general field with a folder open nothing by themselves", async () => {
+  const home = withHome();
+  assert.equal(await home.open.first(false, 0), false);
+  assert.equal(await home.open.first(true, 1), false);
+  assert.deepEqual(home.opened, []);
+});
+
+test("FR-1 the start folder is asked for once, so closing it keeps it closed", async () => {
+  const home = withHome();
+  await home.open.first(true, 0);
+  assert.equal(await home.open.first(true, 0), false);
+  assert.equal(home.opened.length, 1);
+});
+
+test("FR-1 the start folder is a setting of Burrow's on Croft's Settings page", () => {
+  const manifest = readFileSync("../../sprout.toml", "utf8");
+  const setting =
+    /\[\[contributes\.settings\]\]\npart = "([a-z]+)"\nkind = "path"\nkey = "startFolder"\nlabel = ".+"\ndefault = ""\nmode = "folder"/;
+  const part = setting.exec(manifest)?.[1];
+  assert.match(manifest, new RegExp(`\\[\\[parts\\]\\]\\nid = "${part}"`));
 });

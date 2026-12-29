@@ -3,8 +3,8 @@
 
 /**
  * Folders in a general field (Croft 0.10): there are no projects to browse, so Burrow opens
- * folders itself. Each becomes a hidden project of Burrow's, and Croft's folder picker is the
- * consent.
+ * folders itself. Each becomes a hidden project of Burrow's. It starts in the home folder, or the one
+ * set in Croft's Settings, which Croft asks about once; other folders are picked in its picker.
  */
 type Request = <T>(method: string, params?: unknown) => Promise<T>;
 
@@ -26,6 +26,63 @@ export async function openFolder(request: Request): Promise<string | undefined> 
   } catch (error) {
     if ((error as { code?: number }).code === CANCELLED) return undefined;
     throw error;
+  }
+}
+
+/** Croft's codes for a folder that isn't there, and an address it can't read. */
+const UNUSABLE = [-32002, -32602];
+
+/** The folder a general field shows without being asked, as a Finder window does. */
+export class Home {
+  #tried = false;
+
+  constructor(
+    private request: Request,
+    private sidecar: Request,
+  ) {}
+
+  /**
+   * Opens it when a general field has nothing open, once: a folder the user closes stays closed.
+   * `false` leaves the field as it was, also when the user says no.
+   */
+  async first(general: boolean, open: number): Promise<boolean> {
+    if (this.#tried) return false;
+    this.#tried = true;
+    if (!general || open > 0) return false;
+    try {
+      const set = await this.setting();
+      if (set) {
+        try {
+          await this.show({ path: set });
+          return true;
+        } catch (error) {
+          // A folder that is gone gives way to home; a "no" is not asked again about another.
+          if (!UNUSABLE.includes((error as { code?: number }).code ?? 0)) throw error;
+        }
+      }
+      await this.show({});
+      return true;
+    } catch (error) {
+      console.warn("The start folder was not opened.", error);
+      return false;
+    }
+  }
+
+  /** The folder set in Croft's Settings, or nothing. */
+  private async setting(): Promise<string> {
+    try {
+      const { value } = await this.request<{ value: unknown }>("settings.get", {
+        key: "startFolder",
+      });
+      return typeof value === "string" ? value : "";
+    } catch {
+      return "";
+    }
+  }
+
+  private async show(folder: { path?: string }): Promise<void> {
+    const { uri } = await this.sidecar<{ uri: string }>("burrow.home", folder);
+    await this.request("projects.open", { uri });
   }
 }
 
