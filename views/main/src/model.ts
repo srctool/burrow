@@ -42,6 +42,7 @@ export interface Session {
   hidden: boolean;
   panel: boolean;
   panelWidth: number;
+  sidebarWidth: number;
 }
 
 export function newTab(uri: string, view: ViewKind = "list"): Tab {
@@ -56,6 +57,7 @@ export function freshSession(root: string): Session {
     hidden: false,
     panel: true,
     panelWidth: 320,
+    sidebarWidth: 180,
   };
 }
 
@@ -83,7 +85,12 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
     hidden: Boolean(from.hidden),
     panel: from.panel !== false,
     panelWidth: clampPanel(Number(from.panelWidth) || base.panelWidth),
+    sidebarWidth: clampSidebar(Number(from.sidebarWidth) || base.sidebarWidth),
   };
+}
+
+export function clampSidebar(width: number): number {
+  return Math.min(480, Math.max(120, Math.round(width)));
 }
 
 export function clampPanel(width: number): number {

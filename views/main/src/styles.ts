@@ -64,18 +64,11 @@ export const styles = css`
     min-height: 0;
   }
   nav {
-    width: 160px;
+    width: 180px;
     flex: none;
     overflow: auto;
     padding: 8px;
-    border-right: 1px solid var(--camo-color-outline-variant, GrayText);
-  }
-  .place {
-    display: flex;
-  }
-  nav .place .close {
-    width: auto;
-    flex: none;
+    box-sizing: border-box;
   }
   nav h2 {
     font-size: 11px;
@@ -105,7 +98,7 @@ export const styles = css`
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 90px 80px 180px;
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 80px) minmax(0, 180px);
     gap: 8px;
     width: 100%;
     box-sizing: border-box;
@@ -188,6 +181,7 @@ export const styles = css`
   }
   .split {
     width: 5px;
+    touch-action: none;
     flex: none;
     cursor: col-resize;
     background: var(--camo-color-outline-variant, GrayText);

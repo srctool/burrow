@@ -39,7 +39,9 @@ function open(uri) {
   const path = uri ? fileURLToPath(uri) : root;
   const inside = path === root || path.startsWith(root + sep);
   if (!inside || !existsSync(path)) throw Object.assign(new Error("No folder."), { code: -32002 });
-  const id = path === root ? "home" : "set";
+  // REFUSE=1 plays a user who says no to every folder.
+  if (process.env.REFUSE) throw Object.assign(new Error("No."), { code: -32000 });
+  const id = path === root ? "home" : `p${Buffer.from(path).toString("hex").slice(-12)}`;
   opened.set(id, { id, name: basename(path), path });
   return { project: { id, name: basename(path) } };
 }
