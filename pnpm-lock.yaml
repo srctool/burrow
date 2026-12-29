@@ -20,7 +20,7 @@ importers:
       '@lit-labs/virtualizer':
         specifier: ^2.1.1
         version: 2.1.1
-      '@material-symbols/svg-400':
+      '@material-symbols/svg-300':
         specifier: ^0.50.0
         version: 0.50.0
       '@srctool/sprout':
@@ -122,8 +122,8 @@ packages:
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
 
-  '@material-symbols/svg-400@0.50.0':
-    resolution: {integrity: sha512-P0ELoXdhLrTo9jK789a334ejHxuwQwdfseR9V6vo3ogDBh5KTHw/GLLI/f5lngMZ/fyn2zQux6jGOEgnkV39Jw==}
+  '@material-symbols/svg-300@0.50.0':
+    resolution: {integrity: sha512-HM7Wep9UyOJZgu7Jpp7qckvaoPYp0itH5onXKtSZ/ZSdRoW+SRgQexZn/ZJJvqsZvQZeA6B/YJDH3WXhWJn5nQ==}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     resolution: {integrity: sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==}
@@ -711,7 +711,7 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@material-symbols/svg-400@0.50.0': {}
+  '@material-symbols/svg-300@0.50.0': {}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     optional: true

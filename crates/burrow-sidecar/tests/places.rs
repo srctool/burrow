@@ -65,6 +65,17 @@ fn fr32_places_say_how_to_open_them_and_where_they_are_once_opened() {
 }
 
 #[test]
+fn fr37_the_home_entry_says_it_is_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = Service::default();
+    service.set_machine(machine(dir.path()));
+    let places = service.handle("burrow.places", json!({})).unwrap();
+    assert_eq!(named(&places, "favourites", "home").unwrap()["home"], true);
+    let documents = named(&places, "favourites", "Documents").unwrap();
+    assert_eq!(documents.get("home"), None);
+}
+
+#[test]
 fn fr33_a_pinned_folder_stays_after_a_restart_and_can_be_removed() {
     let dir = tempfile::tempdir().unwrap();
     let start = |dir: &Path| {

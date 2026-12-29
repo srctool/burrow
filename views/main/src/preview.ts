@@ -9,7 +9,9 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import MarkdownIt from "markdown-it";
 
 import { type Host, message } from "./host.js";
+import { symbol } from "./icons.js";
 import { formatDate, formatSize, type Item, previewKind } from "./model.js";
+import { icon } from "./thumb.js";
 
 const TEXT_LIMIT = 1 << 20;
 const PDF_LIMIT = 128 << 20;
@@ -27,12 +29,15 @@ type Shown =
 export class BurrowPreview extends LitElement {
   static override properties = {
     item: { attribute: false },
+    folder: { attribute: false },
     large: { type: Boolean },
     details: { type: Boolean },
     shown: { state: true },
   };
 
   declare item: Item | undefined;
+  /** The folder on show, for when nothing is picked. */
+  declare folder: { name: string; count: number } | undefined;
   declare host: Host;
   declare large: boolean;
   declare details: boolean;
@@ -189,7 +194,7 @@ export class BurrowPreview extends LitElement {
         return html`<div class="pdf" tabindex="0"></div>`;
       default:
         return html`<div class="big" aria-hidden="true">
-            ${this.item?.kind === "folder" ? "📁" : "📄"}
+            ${this.item ? icon(this.item) : nothing}
           </div>
           ${shown.why ? html`<p class="note">${shown.why}</p>` : nothing}`;
     }
@@ -197,7 +202,14 @@ export class BurrowPreview extends LitElement {
 
   override render() {
     const item = this.item;
-    if (!item) return html`<p class="note">Nothing selected</p>`;
+    if (!item) {
+      const folder = this.folder;
+      if (!folder) return html`<p class="note">Nothing selected</p>`;
+      return html`<div class="body">
+        <div class="big" aria-hidden="true">${symbol("folder")}</div>
+        <p class="note">${folder.name}<br />${folder.count} ${folder.count === 1 ? "item" : "items"}</p>
+      </div>`;
+    }
     return html`<div class="body">${this.#body()}</div>
       ${
         this.details
@@ -289,8 +301,14 @@ export class BurrowPreview extends LitElement {
       background: #fff;
     }
     .big {
-      font-size: 72px;
-      text-align: center;
+      display: flex;
+      justify-content: center;
+      opacity: 0.75;
+    }
+    .big svg {
+      width: 72px;
+      height: 72px;
+      fill: currentColor;
     }
     .note {
       text-align: center;

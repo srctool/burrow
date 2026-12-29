@@ -221,8 +221,9 @@ export class BurrowFind extends BurrowFiles {
     return html`<input
         class="search"
         type="search"
-        placeholder="Search names"
-        aria-label="Search names (⌘/Ctrl+F)"
+        placeholder=${`Search ${this.placeName()}`.trim()}
+        aria-label="Search (⌘/Ctrl+F)"
+        title="Search by name (⌘/Ctrl+F)"
         .value=${this.query}
         @input=${(e: Event) => this.type((e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => {

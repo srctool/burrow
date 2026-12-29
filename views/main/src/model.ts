@@ -225,6 +225,31 @@ export function formatSize(bytes: number): string {
   return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
+/** The kind column's words. */
+export function kindLabel(item: Item): string {
+  if (item.kind === "folder") return "Folder";
+  const ext = extension(item.name).toUpperCase();
+  if (item.kind === "archive") return ext ? `${ext} archive` : "Archive";
+  const kind = kindByName(item);
+  if (kind === "markdown") return "Markdown document";
+  if (kind === "pdf") return "PDF document";
+  if (kind === "text" && (ext === "TXT" || !ext)) return "Plain text";
+  if (!ext) return "Document";
+  return `${ext} ${kind === "text" || kind === "none" ? "file" : kind}`;
+}
+
+/** The list's date: the time for today and yesterday, the day alone before that. */
+export function shortDate(millis: number, now = Date.now()): string {
+  if (!millis) return "";
+  const date = new Date(millis);
+  const day = new Date(now);
+  const time = () => date.toLocaleTimeString(undefined, { timeStyle: "short" });
+  if (date.toDateString() === day.toDateString()) return `Today, ${time()}`;
+  day.setDate(day.getDate() - 1);
+  if (date.toDateString() === day.toDateString()) return `Yesterday, ${time()}`;
+  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
 export function formatDate(millis: number): string {
   if (!millis) return "";
   return new Date(millis).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });

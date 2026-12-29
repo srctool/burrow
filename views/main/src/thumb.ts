@@ -2,18 +2,26 @@
 // Copyright (C) 2026 Burrow contributors
 
 /** An item's picture: a thumbnail from Croft for images, an icon for everything else. */
-import { css, html, LitElement, type PropertyValues } from "lit";
+import { css, html, LitElement, type PropertyValues, type TemplateResult } from "lit";
 
 import type { Host } from "./host.js";
-import { type Item, kindByName, previewKind } from "./model.js";
+import { type Glyph, symbol } from "./icons.js";
+import { type Item, kindByName, type PreviewKind, previewKind } from "./model.js";
 
-export function icon(item: Item): string {
-  if (item.kind === "folder") return "📁";
-  if (item.kind === "archive") return "🗜️";
-  const kind = kindByName(item);
-  return { image: "🖼️", video: "🎞️", audio: "🎵", pdf: "📕", markdown: "📝", text: "📄", none: "📄" }[
-    kind
-  ];
+const GLYPHS: Record<PreviewKind, Glyph> = {
+  image: "image",
+  video: "video",
+  audio: "audio",
+  pdf: "pdf",
+  markdown: "document",
+  text: "document",
+  none: "document",
+};
+
+export function icon(item: Item): TemplateResult {
+  if (item.kind === "folder") return symbol("folder");
+  if (item.kind === "archive") return symbol("zip");
+  return symbol(GLYPHS[kindByName(item)]);
 }
 
 export class BurrowThumb extends LitElement {
@@ -49,8 +57,15 @@ export class BurrowThumb extends LitElement {
       justify-content: center;
       width: var(--thumb, 96px);
       height: var(--thumb, 96px);
-      font-size: calc(var(--thumb, 96px) * 0.6);
-      line-height: 1;
+    }
+    .symbol {
+      display: flex;
+      opacity: 0.75;
+    }
+    .symbol svg {
+      width: calc(var(--thumb, 96px) * 0.65);
+      height: calc(var(--thumb, 96px) * 0.65);
+      fill: currentColor;
     }
     img {
       max-width: 100%;
