@@ -13,7 +13,7 @@ import { type Item, previewKind } from "../model.js";
 import "../thumb.js";
 import { webviewCaps } from "./caps.js";
 import { MsePlayer, webviewPlatform } from "./mseplayer.js";
-import { applyPlayback, FRESH, type Playback, speedsWith } from "./playback.js";
+import { applyPlayback, canFloat, FRESH, type Playback, speedsWith } from "./playback.js";
 import { steppedDown } from "./quality.js";
 import type { ReadResult } from "./streampull.js";
 import {
@@ -52,6 +52,7 @@ export class BurrowPlayer extends LitElement {
   #mse: MsePlayer | undefined;
   #heard: (() => void) | undefined;
   #last: PlayState | undefined;
+  #floating = false;
   /** Where to go on once the new stream is there. */
   #resumeAt = 0;
 
@@ -62,6 +63,7 @@ export class BurrowPlayer extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#float(false);
     this.#stop();
   }
 
@@ -170,6 +172,18 @@ export class BurrowPlayer extends LitElement {
   #rated(): void {
     const speed = this.#video?.playbackRate;
     if (speed && speed !== this.playback.speed) this.playback = { ...this.playback, speed };
+  }
+
+  /** Tells the sidecar to keep converting while Burrow is hidden. */
+  #float(floating: boolean): void {
+    if (floating === this.#floating) return;
+    this.#floating = floating;
+    this.host.call("burrow.play.floating", { floating }).catch(() => {});
+  }
+
+  #pictureInPicture(): void {
+    // A webview that refuses leaves the video where it is.
+    this.#video?.requestPictureInPicture().catch(() => {});
   }
 
   async #choose(next: TrackChoice): Promise<void> {
@@ -306,6 +320,11 @@ export class BurrowPlayer extends LitElement {
         />
         Loop</label
       >
+      ${
+        previewKind(this.item) === "video" && canFloat(document, HTMLVideoElement.prototype)
+          ? html`<button @click=${() => this.#pictureInPicture()}>Picture in picture</button>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -326,6 +345,8 @@ export class BurrowPlayer extends LitElement {
         controls
         @loadedmetadata=${this.#loaded}
         @ratechange=${this.#rated}
+        @enterpictureinpicture=${() => this.#float(true)}
+        @leavepictureinpicture=${() => this.#float(false)}
       ></video>
       ${this.#controls()} ${this.#tracks()}`;
   }

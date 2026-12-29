@@ -101,3 +101,6 @@
   - Arguments and peaks from Bloom. Unlike Bloom, the sound is rectified before the rate is lowered: without that, everything above half the rate is filtered away and the waveform is nearly flat.
   - Without FFmpeg, or for a file it cannot read, the plain icon.
   - Checked in the development host with a generated MP3 with a cover and a WAV without. Not tried in Croft.
+- M6-13, picture-in-picture (FR-29). Permission `ui.pictureInPicture` (shown at install) and a button under a video where the webview allows it.
+  - Croft sends `lifecycle.hidden` when Burrow is switched away from, which stopped FFmpeg. While a video floats the view says so (`burrow.play.floating`) and conversions go on; vault 03 Protocol does not list it.
+  - Not tried in Croft, nor in WebKit: the button may stay hidden on macOS.

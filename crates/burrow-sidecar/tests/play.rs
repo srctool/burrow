@@ -423,3 +423,24 @@ async fn fr28_without_ffmpeg_a_song_keeps_its_icon() {
         .unwrap();
     assert_eq!(got, json!({}));
 }
+
+#[tokio::test]
+async fn fr29_a_floating_video_goes_on_converting_while_the_window_is_hidden() {
+    let mut host = Host::with("a.mkv", Some("mkv_h264_aac")).await;
+    // FFmpeg keeps running until it is stopped.
+    host.ffmpeg = None;
+    host.play("a.mkv").await.unwrap();
+    host.call("burrow.play.floating", json!({ "floating": true }))
+        .await
+        .unwrap();
+    host.notify("lifecycle.hidden", json!({})).await;
+    host.call("burrow.media", json!({ "uri": "croft://local/demo/a.mkv" }))
+        .await
+        .unwrap();
+    assert!(host.killed.is_empty());
+    host.call("burrow.play.floating", json!({ "floating": false }))
+        .await
+        .unwrap();
+    host.notify("lifecycle.hidden", json!({})).await;
+    host.until(|h| !h.killed.is_empty()).await;
+}
