@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-30
+
+A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Windows or on Linux; see "Check by hand".
+
+### Added
+
+- A sidebar like Finder's or File Explorer's in a general field: favourites, cloud folders and disks (#98). Croft asks the first time you open a disk or folder outside the ones already allowed.
+- Pin a folder to the sidebar from its menu, drag favourites into another order, or remove them.
+- The sidebar can be resized, as the preview panel already could.
+
+### Changed
+
+- Tabs look and behave like Croft's project tabs: a **▾** menu on the active tab, **+** after the last one, drag to reorder (#97).
+- Toolbar buttons are larger, have icons, and show their name when you point at them (#100).
+- Search in a general field looks only in the place you are in.
+
+### Fixed
+
+- The gallery no longer leaves a gap under its thumbnails (#101).
+- Grid view no longer hides files behind the side panels (#106).
+
+### Removed
+
+- **Open folder…** and the **×** beside folders in a general field: pick a place in the sidebar instead.
+
+### Check by hand
+
+- In a general field, open Burrow: Croft asks about your home folder. The sidebar lists Favourites, Cloud and Disks, and the disks match what Finder or File Explorer shows.
+- Click a disk you have not opened: Croft asks once, and the disk is listed. Plug in a USB stick: it appears within a few seconds.
+- Say no when Croft asks: Burrow says so and the sidebar stays.
+- Click your cloud folder (iCloud Drive or OneDrive): its files are listed.
+- Right-click a folder, **Pin to sidebar**; drag it up; right-click it, **Remove from sidebar**. Quit and reopen Croft: favourites are as you left them.
+- Tabs: open many, drag one, use the **▾** menu, close from it. On Windows too.
+- Drag the edge of the sidebar and of the preview panel; reopen: the widths are kept.
+- Gallery view: no empty band under the thumbnails.
+- Grid view with a wide preview panel and a wide sidebar: every file is visible, none cut off at the right.
+- Toolbar, in light and dark: each button is clear and shows its name on hover.
+- On macOS, the sidebar's favourites are the standard folders, not your own Finder sidebar, which other programs cannot read.
+
 ## [0.1.2] - 2026-12-29
 
 A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft; see "Check by hand".
