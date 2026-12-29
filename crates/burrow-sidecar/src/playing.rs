@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use base64::Engine;
@@ -31,6 +32,8 @@ struct State {
     pictures: Semaphore,
     /// A decode may take hundreds of megabytes, so two run at once (NFR-5).
     decodes: Semaphore,
+    /// A video is in a picture-in-picture window, so it is watched while Burrow is hidden (FR-29).
+    floating: AtomicBool,
 }
 
 impl Default for State {
@@ -40,6 +43,7 @@ impl Default for State {
             processes: Processes::default(),
             pictures: Semaphore::new(2),
             decodes: Semaphore::new(2),
+            floating: AtomicBool::new(false),
         }
     }
 }
@@ -123,6 +127,11 @@ async fn art(state: &State, ctx: &Context, path: &Path, large: bool) -> Value {
 struct ArtParams {
     uri: String,
     large: bool,
+}
+
+#[derive(Deserialize)]
+struct FloatingParams {
+    floating: bool,
 }
 
 /// A video's or sound file's picture size, length and codecs, for its details (FR-24). A
@@ -210,6 +219,7 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
     let videos = (state.clone(), service.clone(), dev.clone());
     let media = videos.clone();
     let songs = videos.clone();
+    let floating = state.clone();
     let stills = videos.clone();
     let (play, seek, tracks, stop, subtitles) = (
         (state.clone(), service.clone(), dev.clone()),
@@ -274,6 +284,14 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
                 reply(player.subtitles(&state.processes, &ctx, path, params).await)
             }
         })
+        .method("burrow.play.floating", move |_, args: Value| {
+            let state = floating.clone();
+            async move {
+                let params: FloatingParams = params(args)?;
+                state.floating.store(params.floating, Ordering::Relaxed);
+                Ok::<_, RpcError>(json!({}))
+            }
+        })
         .method("burrow.video", move |ctx, args: Value| {
             let (state, service, dev) = videos.clone();
             async move {
@@ -314,9 +332,14 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
             exit.processes.exit(&params);
             async {}
         })
-        // The window is hidden: nothing is watching, so no FFmpeg keeps running.
+        // The window is hidden: nothing is watching, so no FFmpeg keeps running, unless a
+        // video floats over other windows.
         .notification("lifecycle.hidden", move |ctx, _: Value| {
             let state = hidden.clone();
-            async move { state.player.stop_all(&ctx, &state.processes).await }
+            async move {
+                if !state.floating.load(Ordering::Relaxed) {
+                    state.player.stop_all(&ctx, &state.processes).await;
+                }
+            }
         })
 }

@@ -136,7 +136,7 @@ const TYPES = {
 
 const PAGE = `<!doctype html><title>Burrow dev host</title>
 <style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style>
-<iframe src="/app/index.html"></iframe><script src="/host.js"></script>`;
+<iframe allow="picture-in-picture" src="/app/index.html"></iframe><script src="/host.js"></script>`;
 
 // DARK=1 sends Croft's dark surface colours; GENERAL=1 plays a general field.
 const THEME = process.env.DARK

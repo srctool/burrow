@@ -24,7 +24,7 @@ required = true
 memory = { views = "150MB", sidecar = "200MB" }
 # `process` runs an installed FFmpeg for video and sound the webview can't play (FR-19).
 # `secrets` holds archive passwords, only when asked to remember one. Copy Path writes the clipboard. `direct` lets the sidecar list and change files where they are, only inside opened folders.
-permissions = { fs = { read = ["project"], write = ["project"], direct = ["project"] }, clipboard = ["write"], secrets = ["archive-passwords"], system = { open = true }, process = ["ffmpeg", "ffprobe"] }
+permissions = { fs = { read = ["project"], write = ["project"], direct = ["project"] }, clipboard = ["write"], secrets = ["archive-passwords"], system = { open = true }, process = ["ffmpeg", "ffprobe"], ui = { pictureInPicture = true } }
 
 [[contributes.views]]
 id = "main"
