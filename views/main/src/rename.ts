@@ -68,7 +68,7 @@ export class BurrowRename extends LitElement {
       tr.duplicate,
       tr.taken,
       tr.invalid {
-        color: var(--camo-color-danger, #c62828);
+        color: var(--camo-color-error, #c62828);
       }
       .foot {
         display: flex;

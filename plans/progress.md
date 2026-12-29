@@ -85,3 +85,7 @@
   - New `[[contributes.openers]]` `media`.
   - A TIFF in YCbCr (some tools write it) has no picture: the `tiff` crate can't read it.
   - Checked in the development host with generated HEIC, TIFF, RAW-like and EXR files and a damaged PSD. No real camera file, and opening from Croft was not tried (the host can't send it).
+- 0.1.1 fixes (#81, #82), from Wiki's hand check in Croft 0.10.0.
+  - Theme: the view asked for `text`, `surface-raised`, `border` and `accent`; Croft sends `on-surface`, `surface-container-high`, `outline-variant` and `primary`. `color-scheme` follows the surface.
+  - General field: `[field] modes`, `api = "^0.10"`, **Open folder…** and close in the sidebar.
+  - Checked in the development host with dark colours and a pretended general field. **Not checked in headless Croft**: `croft mcp` waits for a Croft fix, on Wiki's decision. The folder picker has not been tried.

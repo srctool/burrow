@@ -448,7 +448,7 @@ export class BurrowPreview extends LitElement {
     }
     article pre {
       flex: none;
-      background: var(--camo-color-surface-raised, Canvas);
+      background: var(--camo-color-surface-container-high, Canvas);
       border-radius: 6px;
     }
     article table {
@@ -456,7 +456,7 @@ export class BurrowPreview extends LitElement {
     }
     article td,
     article th {
-      border: 1px solid var(--camo-color-border, GrayText);
+      border: 1px solid var(--camo-color-outline-variant, GrayText);
       padding: 2px 8px;
     }
     .pdf canvas {
