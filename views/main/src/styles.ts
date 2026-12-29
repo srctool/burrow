@@ -43,23 +43,9 @@ export const styles = css`
     padding: 4px 8px;
     border-bottom: 1px solid var(--camo-color-outline-variant, GrayText);
   }
-  .tabs {
-    overflow-x: auto;
-  }
-  .tab {
-    display: flex;
-    align-items: center;
-    border-radius: 6px;
-    border: 1px solid var(--camo-color-outline-variant, GrayText);
-    white-space: nowrap;
-  }
-  .tab button {
-    border: 0;
-    background: none;
-  }
-  .tab.on {
+  /* The colour of the active tab, which flows into this. */
+  .tools {
     background: var(--camo-color-surface-container-high, ButtonFace);
-    font-weight: 600;
   }
   .crumbs {
     flex: 1;
