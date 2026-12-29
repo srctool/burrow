@@ -18,6 +18,17 @@ serde = { version = "1.0", features = ["derive"] }
 thiserror = "2"
 # Burrow's own records: undo and tags (MIT OR Apache-2.0).
 serde_json = "1.0"
+# Pictures the webview can't show (FR-25), as Bloom decodes them; no C.
+# TIFF, EXR, HDR and the JPEG and PNG handed to the view (MIT OR Apache-2.0).
+image = { version = "0.25.10", default-features = false, features = ["exr", "hdr", "jpeg", "png", "tiff"] }
+# A RAW file's embedded JPEG, decoded at a reduced scale (MIT OR Apache-2.0).
+jpeg-decoder = { version = "0.3.2", default-features = false }
+# HEIC and HEIF stills, with its own HEVC decoder (MIT OR Apache-2.0 OR Zlib; used under MIT).
+zune-heic = { version = "0.5.1", default-features = false, features = ["std"] }
+# JPEG XL (MIT OR Apache-2.0).
+jxl-oxide = { version = "0.12.6", default-features = false }
+# Photoshop's flattened picture (MIT OR Apache-2.0).
+psd = "0.3.5"
 # Archives, with Bale's engine at a fixed commit (MPL-2.0; its RAR reader carries the UnRAR
 # licence, see NOTICES.txt).
 bale-core = { git = "https://github.com/srctool/bale", rev = "6d84854d9790bcbbfe4d546bcd8da5bf7655efd3" }
@@ -42,4 +53,7 @@ objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSError", "N
 trash = "5"
 
 [dev-dependencies]
+# Makes the TIFF and JPEG XL files the tests decode (MIT; MIT OR Apache-2.0 OR Zlib).
+tiff = { version = "0.11.3", default-features = false }
+zune-jpegxl = "0.5.4"
 tempfile = "3"

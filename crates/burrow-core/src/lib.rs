@@ -9,6 +9,7 @@ pub mod jobs;
 pub mod list;
 pub mod location;
 pub mod ops;
+pub mod picture;
 pub mod play;
 pub mod rename;
 pub mod search;

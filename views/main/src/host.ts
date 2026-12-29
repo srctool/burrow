@@ -4,6 +4,15 @@
 /** The one way the view reaches Croft and Burrow's sidecar. */
 import { connectView } from "@srctool/sprout";
 
+import { needsDecoder } from "./model.js";
+
+export interface Picture {
+  url: string;
+  /** The original's size, the way it is shown. */
+  width: number;
+  height: number;
+}
+
 type Listener = (params: unknown) => void;
 
 /** A video's tile: one frame as a PNG, and how long it runs. */
@@ -149,8 +158,38 @@ export class Host {
     return made;
   }
 
+  #pictures = new Map<string, Promise<Picture | undefined>>();
+
+  /** A picture the webview can't show, decoded by the sidecar, once per version and size. */
+  picture(uri: string, large: boolean, modified: number): Promise<Picture | undefined> {
+    const key = `${large} ${uri} ${modified}`;
+    let made = this.#pictures.get(key);
+    if (!made) {
+      made = this.call<{ image: string; type: string; width: number; height: number }>(
+        "burrow.picture",
+        { uri, large },
+      )
+        .then(({ image, type, width, height }) => ({
+          url: `data:${type};base64,${image}`,
+          width,
+          height,
+        }))
+        .catch(() => undefined);
+      this.#pictures.set(key, made);
+      // Previews are big, so only a few are held.
+      if (this.#pictures.size > 300) {
+        const oldest = this.#pictures.keys().next().value;
+        if (oldest !== undefined) this.#pictures.delete(oldest);
+      }
+    }
+    return made;
+  }
+
   /** A picture at thumbnail or preview size from Croft's image cache. */
   image(uri: string, size: "grid" | "carousel", modified: number): Promise<string | undefined> {
+    if (needsDecoder(uri)) {
+      return this.picture(uri, size === "carousel", modified).then((made) => made?.url);
+    }
     const key = `${size} ${uri} ${modified}`;
     let made = this.#images.get(key);
     if (!made) {

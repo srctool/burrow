@@ -22,6 +22,7 @@ import {
   go,
   goBack,
   goForward,
+  handedFile,
   type Item,
   menuCommand,
   menuSwitch,
@@ -226,6 +227,15 @@ export class BurrowApp extends LitElement {
     this.forget();
     this.failed = "";
     this.keep(made);
+    // A picked picture or video is shown, not just its folder.
+    const shown = uris
+      .map(handedFile)
+      .filter((uri) => uri !== undefined)
+      .pop();
+    if (shown) {
+      this.selection = { uris: new Set([shown]), focus: shown };
+      this.quick = true;
+    }
     return true;
   }
 

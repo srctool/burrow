@@ -132,8 +132,9 @@ export function openInTabs(
   const tabs = [...session.tabs];
   let active: number | undefined;
   for (const handed of uris) {
-    const uri = handed.split("?")[0] ?? handed;
-    if (rootOf(uri, roots) === undefined) continue;
+    const asked = handed.split("?")[0] ?? handed;
+    if (rootOf(asked, roots) === undefined) continue;
+    const uri = (handedFile(asked) && parentOf(asked, roots)) || asked;
     const found = tabs.findIndex((tab) => tab.uri === uri);
     active = found < 0 ? tabs.push(newTab(uri, session.tabs[session.active]?.view)) - 1 : found;
   }
@@ -360,9 +361,23 @@ export function extension(name: string): string {
 
 export type PreviewKind = "image" | "video" | "audio" | "markdown" | "pdf" | "text" | "none";
 
+/** Pictures a webview can't show: Burrow's sidecar decodes them (FR-25). */
+const DECODED =
+  "heic heif hif tif tiff psd psb jxl exr hdr cr2 cr3 crw nef nrw arw srf sr2 raf orf rw2 dng pef srw x3f 3fr erf kdc mrw iiq";
+const decoded = new Set(DECODED.split(" "));
+
+export const needsDecoder = (name: string): boolean => decoded.has(extension(name));
+
+/** A handed address that is a picture or video: its folder is opened and it is shown there. */
+export function handedFile(handed: string): string | undefined {
+  const uri = handed.split("?")[0] ?? handed;
+  const kind = KINDS[extension(uri)];
+  return kind === "image" || kind === "video" ? uri : undefined;
+}
+
 const KINDS: Record<string, PreviewKind> = {};
 for (const [kind, list] of [
-  ["image", "png jpg jpeg gif webp bmp svg avif ico heic heif tif tiff"],
+  ["image", `png jpg jpeg gif webp bmp svg avif ico ${DECODED}`],
   ["video", "mp4 m4v webm mov mkv ogv avi wmv flv m2ts mts mpg mpeg 3gp vob"],
   ["audio", "mp3 m4a aac wav ogg oga opus flac wma aif aiff ape wv"],
   ["markdown", "md markdown mdx"],
