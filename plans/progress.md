@@ -35,3 +35,4 @@
   - **Not tried in Croft**: neither the permission question, the Settings page, nor a real home folder.
 - 0.1.3-1 (#97): tabs copy Croft's project tabs (FR-31). Tried in the dev host, not in Croft. The vault notes for FR-31 to FR-35 were written in the design step.
 - 0.1.3-2 (#98): sidebar with favourites, cloud folders and disks, pins, no Open folder in general fields, search by place, both panels resizable (FR-32 to FR-36). Tried in the dev host, not in Croft, Windows or Linux.
+- #101: the gallery's thumbnail strip no longer leaves a gap under it (the virtualizer's inline 150px minimum). Checked by measuring in the dev host.
