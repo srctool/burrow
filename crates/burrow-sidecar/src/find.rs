@@ -38,8 +38,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Find {
     /// Walks the opened folders again when the index is old or they changed.
-    pub fn refresh(&self, roots: &Roots, tags: &Arc<Mutex<Store>>, tag_file: Option<PathBuf>) {
-        let folders: Vec<PathBuf> = roots.all().iter().map(|r| r.path.clone()).collect();
+    pub fn refresh(
+        &self,
+        folders: Vec<PathBuf>,
+        tags: &Arc<Mutex<Store>>,
+        tag_file: Option<PathBuf>,
+    ) {
         let fresh = lock(&self.state)
             .built
             .as_ref()
@@ -70,7 +74,13 @@ impl Find {
     }
 
     /// The paths whose name matches, and whether the walk stopped early.
-    pub fn search(&self, roots: &Roots, query: &str, hidden: bool) -> (Vec<PathBuf>, bool) {
+    pub fn search(
+        &self,
+        roots: &Roots,
+        query: &str,
+        hidden: bool,
+        within: Option<&Path>,
+    ) -> (Vec<PathBuf>, bool) {
         let index = lock(&self.state).index.clone();
         let visible = |path: &Path| {
             hidden
@@ -85,6 +95,7 @@ impl Find {
         let found = index
             .search(query, RESULTS * 4)
             .into_iter()
+            .filter(|path| within.is_none_or(|place| path.starts_with(place)))
             .filter(|path| visible(path) && path.symlink_metadata().is_ok())
             .take(RESULTS)
             .map(Path::to_owned)

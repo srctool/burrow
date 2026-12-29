@@ -1,5 +1,23 @@
 # Checks by hand on the release build
 
+## v0.1.3
+
+The 0.1.2 check that closes a folder with **×** no longer applies: a general field has no **×** beside folders.
+
+- [ ] In a general field, open Burrow: Croft asks about your home folder. The sidebar lists Favourites, Cloud and Disks, and the disks match what Finder or File Explorer shows.
+- [ ] Click a disk you have not opened: Croft asks once, and the disk is listed. Plug in a USB stick: it appears within a few seconds.
+- [ ] Say no when Croft asks: Burrow says so and the sidebar stays.
+- [ ] Click your cloud folder (iCloud Drive or OneDrive): its files are listed.
+- [ ] Right-click a folder, **Pin to sidebar**; drag it up; right-click it, **Remove from sidebar**. Quit and reopen Croft: favourites are as you left them.
+- [ ] Tabs: open many, drag one, use the **▾** menu, close from it. On Windows too.
+- [ ] Drag the edge of the sidebar and of the preview panel; reopen: the widths are kept.
+- [ ] Gallery view: no empty band under the thumbnails.
+- [ ] Grid view with a wide preview panel and a wide sidebar: every file is visible, none cut off at the right.
+- [ ] Toolbar, in light and dark: each button is clear and shows its name on hover.
+- [ ] On macOS, the sidebar's favourites are the standard folders, not your own Finder sidebar, which other programs cannot read.
+
+## v0.1.1
+
 Install `v0.1.1` in Croft 0.10.0 or later, open a folder with a few files as a project, then:
 
 - [ ] **Install:** Croft warns that the sprout is unsigned, installs it, and Burrow opens.

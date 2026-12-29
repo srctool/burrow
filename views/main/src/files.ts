@@ -3,10 +3,11 @@
 
 /** File work: the right-click menu, its keys, the jobs that run, and undo. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-
 import { BurrowApp } from "./app.js";
 import { message } from "./host.js";
+import { symbol } from "./icons.js";
 import { formatDate, formatSize, type Item } from "./model.js";
+import type { Place } from "./places-model.js";
 import { styles } from "./styles.js";
 
 interface Conflict {
@@ -265,6 +266,14 @@ export class BurrowFiles extends BurrowApp {
       { label: "Duplicate", run: () => this.duplicate() },
       { label: "Rename…", keys: "F2", run: () => this.rename(item) },
       { label: "Copy address", run: () => this.copyPath() },
+      ...(folder && this.general && !item.inside
+        ? [
+            {
+              label: "Pin to sidebar",
+              run: () => void this.loadPlaces("burrow.places.pin", { uri: item.uri }),
+            },
+          ]
+        : []),
       { label: "Move to Trash", keys: "⌘⌫", run: () => this.trash() },
     ];
   }
@@ -278,6 +287,20 @@ export class BurrowFiles extends BurrowApp {
       menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
       menu.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     });
+  }
+
+  protected override placeMenu(place: Place, x: number, y: number): void {
+    const list = this.sidebarPlaces?.favourites ?? [];
+    const at = list.findIndex((p) => p.file === place.file);
+    const move = (to: number) => this.loadPlaces("burrow.places.move", { file: place.file, to });
+    this.showMenu(x, y, [
+      { label: "Move up", off: at <= 0, run: () => void move(at - 1) },
+      { label: "Move down", off: at >= list.length - 1, run: () => void move(at + 1) },
+      {
+        label: "Remove from sidebar",
+        run: () => void this.loadPlaces("burrow.places.unpin", { file: place.file }),
+      },
+    ]);
   }
 
   protected override menu(item: Item, x: number, y: number): void {
@@ -328,22 +351,26 @@ export class BurrowFiles extends BurrowApp {
 
   protected override tools(): unknown {
     return html`<button
+        class="tool"
         aria-label="Undo"
         title="Undo (⌘/Ctrl+Z)"
         ?disabled=${!this.report.canUndo}
         @click=${() => this.act("burrow.undo")}
       >
-        ↶
+        ${symbol("undo")}
       </button>
       <button
+        class="tool"
         aria-label="Redo"
         title="Redo (⇧⌘/Ctrl+Z)"
         ?disabled=${!this.report.canRedo}
         @click=${() => this.act("burrow.redo")}
       >
-        ↷
+        ${symbol("redo")}
       </button>
-      <button title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>New folder</button>`;
+      <button class="tool wide" title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>
+        ${symbol("newFolder")} New folder
+      </button>`;
   }
 
   private menuView() {

@@ -36,6 +36,27 @@ export const styles = css`
     outline: 2px solid var(--camo-color-primary, Highlight);
     outline-offset: -2px;
   }
+  .tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 6px;
+  }
+  .tool.wide {
+    padding: 0 10px;
+  }
+  .symbol {
+    display: inline-flex;
+  }
+  .symbol svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
   .bar {
     display: flex;
     align-items: center;
@@ -43,23 +64,9 @@ export const styles = css`
     padding: 4px 8px;
     border-bottom: 1px solid var(--camo-color-outline-variant, GrayText);
   }
-  .tabs {
-    overflow-x: auto;
-  }
-  .tab {
-    display: flex;
-    align-items: center;
-    border-radius: 6px;
-    border: 1px solid var(--camo-color-outline-variant, GrayText);
-    white-space: nowrap;
-  }
-  .tab button {
-    border: 0;
-    background: none;
-  }
-  .tab.on {
+  /* The colour of the active tab, which flows into this. */
+  .tools {
     background: var(--camo-color-surface-container-high, ButtonFace);
-    font-weight: 600;
   }
   .crumbs {
     flex: 1;
@@ -78,18 +85,11 @@ export const styles = css`
     min-height: 0;
   }
   nav {
-    width: 160px;
+    width: 180px;
     flex: none;
     overflow: auto;
     padding: 8px;
-    border-right: 1px solid var(--camo-color-outline-variant, GrayText);
-  }
-  .place {
-    display: flex;
-  }
-  nav .place .close {
-    width: auto;
-    flex: none;
+    box-sizing: border-box;
   }
   nav h2 {
     font-size: 11px;
@@ -119,7 +119,7 @@ export const styles = css`
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 90px 80px 180px;
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 80px) minmax(0, 180px);
     gap: 8px;
     width: 100%;
     box-sizing: border-box;
@@ -192,8 +192,11 @@ export const styles = css`
   }
   .strip {
     display: flex;
-    height: 92px;
+    height: 102px;
+    /* The virtualizer gives itself a 150px minimum, inline, which left a gap under the tiles. */
+    min-height: 102px !important;
     flex: none;
+    scrollbar-width: thin;
   }
   .strip .tile {
     width: 80px;
@@ -202,6 +205,7 @@ export const styles = css`
   }
   .split {
     width: 5px;
+    touch-action: none;
     flex: none;
     cursor: col-resize;
     background: var(--camo-color-outline-variant, GrayText);

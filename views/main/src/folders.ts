@@ -4,12 +4,12 @@
 /**
  * Folders in a general field (Croft 0.10): there are no projects to browse, so Burrow opens
  * folders itself. Each becomes a hidden project of Burrow's. It starts in the home folder, or the one
- * set in Croft's Settings, which Croft asks about once; other folders are picked in its picker.
+ * set in Croft's Settings; the sidebar opens the rest. Croft asks about each once.
  */
 type Request = <T>(method: string, params?: unknown) => Promise<T>;
 
-/** Croft's code for a picker the user closed. */
-const CANCELLED = -32001;
+/** Croft's code for a user who said no. */
+const REFUSED = -32000;
 
 export async function isGeneral(request: Request): Promise<boolean> {
   try {
@@ -19,12 +19,13 @@ export async function isGeneral(request: Request): Promise<boolean> {
   }
 }
 
-/** The new project's id, or `undefined` when the picker was closed. */
-export async function openFolder(request: Request): Promise<string | undefined> {
+/** Opens a place as a hidden project of Burrow's. `false` when the user said no. */
+export async function openPlace(request: Request, file: string): Promise<boolean> {
   try {
-    return (await request<{ project: { id: string } }>("projects.open", {})).project.id;
+    await request("projects.open", { uri: file });
+    return true;
   } catch (error) {
-    if ((error as { code?: number }).code === CANCELLED) return undefined;
+    if ((error as { code?: number }).code === REFUSED) return false;
     throw error;
   }
 }
@@ -41,8 +42,14 @@ export class Home {
     private sidecar: Request,
   ) {}
 
+  /** Asks once more, after a no. */
+  again(): Promise<boolean> {
+    this.#tried = false;
+    return this.first(true, 0);
+  }
+
   /**
-   * Opens it when a general field has nothing open, once: a folder the user closes stays closed.
+   * Opens it when a general field has nothing open, once: a no is not asked about again unasked.
    * `false` leaves the field as it was, also when the user says no.
    */
   async first(general: boolean, open: number): Promise<boolean> {
