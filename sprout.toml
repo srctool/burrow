@@ -34,7 +34,7 @@ entry = "views/main/dist/index.html"
 
 # Where a general field starts; empty means the home folder.
 [[contributes.settings]]
-part = "main"
+part = "browse"
 kind = "path"
 key = "startFolder"
 label = "Folder Burrow starts in (general field)"

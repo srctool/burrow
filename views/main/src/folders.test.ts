@@ -111,8 +111,8 @@ test("FR-1 the start folder is asked for once, so closing it keeps it closed", a
 
 test("FR-1 the start folder is a setting of Burrow's on Croft's Settings page", () => {
   const manifest = readFileSync("../../sprout.toml", "utf8");
-  assert.match(
-    manifest,
-    /\[\[contributes\.settings\]\]\npart = "[a-z]+"\nkind = "path"\nkey = "startFolder"\nlabel = ".+"\ndefault = ""\nmode = "folder"/,
-  );
+  const setting =
+    /\[\[contributes\.settings\]\]\npart = "([a-z]+)"\nkind = "path"\nkey = "startFolder"\nlabel = ".+"\ndefault = ""\nmode = "folder"/;
+  const part = setting.exec(manifest)?.[1];
+  assert.match(manifest, new RegExp(`\\[\\[parts\\]\\]\\nid = "${part}"`));
 });
