@@ -21,6 +21,12 @@ export interface Video {
   durationMs?: number;
 }
 
+/** What a sound file shows: a PNG in base64, the peaks of its waveform, or neither. */
+export interface Art {
+  image?: string;
+  peaks?: number[];
+}
+
 export class Host {
   readonly client = connectView();
   #events = new Set<(topic: string, payload: unknown) => void>();
@@ -153,6 +159,23 @@ export class Host {
       if (this.#videos.size > 500) {
         const oldest = this.#videos.keys().next().value;
         if (oldest !== undefined) this.#videos.delete(oldest);
+      }
+    }
+    return made;
+  }
+
+  #art = new Map<string, Promise<Art>>();
+
+  /** A sound file's cover art or waveform, asked once per version and size. */
+  art(uri: string, large: boolean, modified: number): Promise<Art> {
+    const key = `${large} ${uri} ${modified}`;
+    let made = this.#art.get(key);
+    if (!made) {
+      made = this.call<Art>("burrow.art", { uri, large }).catch(() => ({}));
+      this.#art.set(key, made);
+      if (this.#art.size > 300) {
+        const oldest = this.#art.keys().next().value;
+        if (oldest !== undefined) this.#art.delete(oldest);
       }
     }
     return made;

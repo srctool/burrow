@@ -23,6 +23,8 @@
     "src/zoom.test.ts",
     "src/dock.ts",
     "src/dock.test.ts",
+    "src/wave.ts",
+    "src/wave.test.ts",
     "src/tree.ts",
     "src/tree.test.ts",
     "src/media/*.ts",

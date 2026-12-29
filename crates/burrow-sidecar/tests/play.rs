@@ -378,3 +378,48 @@ async fn fr25_a_damaged_picture_says_why() {
         .await;
     assert!(refused.is_err());
 }
+
+#[tokio::test]
+async fn fr28_a_song_with_cover_art_gives_the_picture() {
+    let mut host = Host::with("a.flac", Some("flac_with_cover")).await;
+    let got = host
+        .call(
+            "burrow.art",
+            json!({ "uri": "croft://local/demo/a.flac", "large": false }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got, json!({ "image": STANDARD.encode(b"fragment") }));
+}
+
+#[tokio::test]
+async fn fr28_a_song_without_cover_art_gives_a_waveform() {
+    let mut host = Host::with("a.mp3", Some("mp3")).await;
+    host.ffmpeg = Some(
+        [100i16, -200]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect(),
+    );
+    let got = host
+        .call(
+            "burrow.art",
+            json!({ "uri": "croft://local/demo/a.mp3", "large": false }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got, json!({ "peaks": [0.5, 1.0] }));
+}
+
+#[tokio::test]
+async fn fr28_without_ffmpeg_a_song_keeps_its_icon() {
+    let mut host = Host::with("a.mp3", None).await;
+    let got = host
+        .call(
+            "burrow.art",
+            json!({ "uri": "croft://local/demo/a.mp3", "large": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got, json!({}));
+}

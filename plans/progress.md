@@ -97,3 +97,7 @@
   - Checked in the development host: a direct MP4 and a converted AVI, both looping at 2×; the next file starts fresh. Not tried in Croft.
   - Found, not from this task: a converted video **without sound** fails ("The video's buffer reported an error"), because the stream is declared with AAC. (Not in 0.1.x: conversion is M6 only.)
 - #88, silent converted video: the stream's type now names AAC only when the file has sound. Checked in the development host with a generated silent AVI.
+- M6-12, cover art and waveform (FR-28). New sidecar method `burrow.art` (uri, large) -> `image` (PNG) or `peaks` (120 bars); vault 03 Protocol does not list it yet.
+  - Arguments and peaks from Bloom. Unlike Bloom, the sound is rectified before the rate is lowered: without that, everything above half the rate is filtered away and the waveform is nearly flat.
+  - Without FFmpeg, or for a file it cannot read, the plain icon.
+  - Checked in the development host with a generated MP3 with a cover and a WAV without. Not tried in Croft.

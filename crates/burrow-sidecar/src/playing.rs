@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use burrow_core::{picture, video};
+use burrow_core::{audio, picture, video};
 
 use croft_protocol::RpcError;
 use serde::de::DeserializeOwned;
@@ -80,6 +80,49 @@ async fn picture(state: &State, ctx: &Context, path: &Path) -> Value {
         got["durationMs"] = length.into();
     }
     got
+}
+
+/// The bars of a waveform.
+const BARS: usize = 120;
+/// A large cover's longer side.
+const COVER: u32 = 1024;
+
+/// A sound file's cover art, or else its waveform (FR-28). Without FFmpeg both are left out,
+/// and the file keeps its plain icon.
+async fn art(state: &State, ctx: &Context, path: &Path, large: bool) -> Value {
+    let mut got = json!({});
+    let Ok(_turn) = state.pictures.acquire().await else {
+        return got;
+    };
+    let Ok(Some(probe)) = probe(&state.processes, ctx, path).await else {
+        return got;
+    };
+    // Cover art is what FFmpeg shows as a picture stream that does not move.
+    if probe.video.iter().any(|stream| stream.still) {
+        let args = audio::cover_args(path, if large { COVER } else { EDGE });
+        let run = state.processes.run(ctx, "ffmpeg", &args, PICTURE_WITHIN);
+        if let Ok(done) = run.await
+            && !done.stdout.is_empty()
+        {
+            got["image"] = STANDARD.encode(done.stdout).into();
+            return got;
+        }
+    }
+    let args = audio::peaks_args(path);
+    let run = state.processes.run(ctx, "ffmpeg", &args, PICTURE_WITHIN);
+    if let Ok(done) = run.await {
+        let bars = audio::peaks(&done.stdout, BARS);
+        if !bars.is_empty() {
+            got["peaks"] = json!(bars);
+        }
+    }
+    got
+}
+
+#[derive(Deserialize)]
+struct ArtParams {
+    uri: String,
+    large: bool,
 }
 
 /// A video's or sound file's picture size, length and codecs, for its details (FR-24). A
@@ -166,6 +209,7 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
     let state = Arc::new(State::default());
     let videos = (state.clone(), service.clone(), dev.clone());
     let media = videos.clone();
+    let songs = videos.clone();
     let stills = videos.clone();
     let (play, seek, tracks, stop, subtitles) = (
         (state.clone(), service.clone(), dev.clone()),
@@ -236,6 +280,14 @@ pub fn serve(sprout: Sprout, service: Arc<Service>, dev: Arc<Option<PathBuf>>) -
                 let params: VideoParams = params(args)?;
                 let path = file(&service, &dev, &ctx, &params.uri).await?;
                 Ok::<_, RpcError>(picture(&state, &ctx, &path).await)
+            }
+        })
+        .method("burrow.art", move |ctx, args: Value| {
+            let (state, service, dev) = songs.clone();
+            async move {
+                let params: ArtParams = params(args)?;
+                let path = file(&service, &dev, &ctx, &params.uri).await?;
+                Ok::<_, RpcError>(art(&state, &ctx, &path, params.large).await)
             }
         })
         .method("burrow.media", move |ctx, args: Value| {
