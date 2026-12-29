@@ -3,6 +3,7 @@
 
 //! The methods, synchronous and host-free so tests call them on temporary folders.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -35,6 +36,7 @@ pub const METHODS: &[&str] = &[
     "burrow.places.unpin",
     "burrow.places.move",
     "burrow.list",
+    "burrow.media",
     "burrow.info",
     "burrow.paths",
     "burrow.read",
@@ -64,6 +66,10 @@ pub const METHODS: &[&str] = &[
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
 pub const READ_MAX: u64 = 1 << 20;
 const SESSION_MAX: usize = 256 * 1024;
+/// The tag that makes a folder a media folder.
+const MEDIA_TAG: &str = "Media";
+/// More pictures and videos than this are not shown.
+const MEDIA_MAX: usize = 10_000;
 
 #[derive(Deserialize)]
 struct HomeParams {
@@ -151,6 +157,13 @@ struct ReadParams {
 struct TransferParams {
     sources: Vec<String>,
     into: String,
+}
+
+#[derive(Deserialize)]
+struct MediaParams {
+    uri: Option<String>,
+    #[serde(default)]
+    hidden: bool,
 }
 
 #[derive(Deserialize)]
@@ -545,6 +558,55 @@ impl Service {
         Ok(json!({ "items": self.tagged_items(&roots, items) }))
     }
 
+    fn marked(&self, roots: &Roots, path: &Path) -> bool {
+        list::item(roots, path)
+            .map(|item| self.tagged_items(roots, vec![item]))
+            .is_some_and(|items| items[0].tags.iter().any(|t| t == MEDIA_TAG))
+    }
+
+    /// The pictures and videos of one folder, or of everything marked as media.
+    fn media(&self, p: MediaParams) -> Result<Value> {
+        let roots = self.roots();
+        let asked = p.uri.as_deref().map(|uri| roots.resolve(uri)).transpose()?;
+        let marked = match asked {
+            Some(path) => vec![path],
+            None => {
+                let mut paths = lock(&self.tags).tagged(MEDIA_TAG);
+                paths.retain(|path| roots.uri_of(path).is_some());
+                paths
+            }
+        };
+        let mut items: Vec<list::Item> = Vec::new();
+        let mut seen = HashSet::new();
+        let mut capped = false;
+        for path in marked {
+            let found = if path.is_dir() {
+                match list::media(&roots, &path, p.hidden, MEDIA_MAX) {
+                    Ok((found, more)) => {
+                        capped |= more;
+                        found
+                    }
+                    // One marked folder that can't be read doesn't hide the others.
+                    Err(e) if p.uri.is_some() => return Err(e),
+                    Err(_) => continue,
+                }
+            } else {
+                list::item(&roots, &path)
+                    .filter(|item| list::is_media(&item.name))
+                    .into_iter()
+                    .collect()
+            };
+            items.extend(
+                found
+                    .into_iter()
+                    .filter(|item| seen.insert(item.uri.clone())),
+            );
+        }
+        capped |= items.len() > MEDIA_MAX;
+        items.truncate(MEDIA_MAX);
+        Ok(json!({ "items": self.tagged_items(&roots, items), "capped": capped }))
+    }
+
     pub fn handle(&self, method: &str, args: Value) -> Result<Value> {
         match method {
             "burrow.roots" => {
@@ -601,7 +663,15 @@ impl Service {
                     return Ok(json!({ "items": items }));
                 }
                 let items = list::folder(&roots, &path, p.hidden)?;
-                Ok(json!({ "items": self.tagged_items(&roots, items) }))
+                let mut listed = json!({ "items": self.tagged_items(&roots, items) });
+                if self.marked(&roots, &path) {
+                    listed["media"] = true.into();
+                }
+                Ok(listed)
+            }
+            "burrow.media" => {
+                let p: MediaParams = params(args)?;
+                self.media(p)
             }
             "burrow.paths" => {
                 let p: PathsParams = params(args)?;

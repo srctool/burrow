@@ -31,6 +31,8 @@ export interface Sort {
 export interface Tab {
   uri: string;
   view: ViewKind;
+  /** The view chosen for media folders, kept apart from the ordinary one (FR-38). */
+  mediaView?: ViewKind;
   back: string[];
   forward: string[];
 }
@@ -43,6 +45,11 @@ export interface Session {
   panel: boolean;
   panelWidth: number;
   sidebarWidth: number;
+}
+
+/** The view a tab shows: a media folder opens as a grid. */
+export function viewOf(tab: Tab, media: boolean): ViewKind {
+  return media ? (tab.mediaView ?? "grid") : tab.view;
 }
 
 export function newTab(uri: string, view: ViewKind = "list"): Tab {
@@ -74,7 +81,12 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
   const from = kept as Partial<Session>;
   const tabs = (Array.isArray(from.tabs) ? from.tabs : [])
     .filter((tab) => typeof tab?.uri === "string" && rootOf(tab.uri, roots) !== undefined)
-    .map((tab) => newTab(tab.uri, VIEWS.includes(tab.view) ? tab.view : "list"));
+    .map(
+      (tab): Tab => ({
+        ...newTab(tab.uri, VIEWS.includes(tab.view) ? tab.view : "list"),
+        ...(tab.mediaView && VIEWS.includes(tab.mediaView) && { mediaView: tab.mediaView }),
+      }),
+    );
   if (tabs.length === 0) return null;
   const base = freshSession(first);
   return {
@@ -156,7 +168,7 @@ export function moveTab(session: Session, from: number, to: number): Session {
   return { ...session, tabs, active: Math.max(0, tabs.indexOf(current ?? moved)) };
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** Folders first, then by the chosen column; names break ties in natural order. */
 export function sortItems(items: readonly Item[], sort: Sort): Item[] {
