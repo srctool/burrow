@@ -5,6 +5,7 @@
 import "@lit-labs/virtualizer";
 import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
 import "./preview.js";
+import "./tabs.js";
 import { applyTheme } from "./theme.js";
 import "./thumb.js";
 
@@ -452,30 +453,20 @@ export class BurrowApp extends LitElement {
   protected tabBar() {
     const session = this.session;
     if (!session) return nothing;
-    return html`<div class="bar tabs" role="tablist">
-      ${session.tabs.map(
-        (tab, i) => html`<span
-          class="tab ${i === session.active ? "on" : ""}"
-          draggable="true"
-          @dragstart=${(e: DragEvent) => e.dataTransfer?.setData("text/burrow-tab", String(i))}
-          @dragover=${(e: DragEvent) => e.preventDefault()}
-          @drop=${(e: DragEvent) => {
-            const from = e.dataTransfer?.getData("text/burrow-tab");
-            if (from) this.keep(moveTab(session, Number(from), i));
-          }}
-        >
-          <button role="tab" aria-selected=${i === session.active} @click=${() => this.activate(i)}>
-            ${this.rootFor(tab.uri)?.uri === tab.uri ? this.rootFor(tab.uri)?.name : nameOf(tab.uri)}
-          </button>
-          ${
-            session.tabs.length > 1
-              ? html`<button aria-label="Close tab" @click=${() => this.removeTab(i)}>×</button>`
-              : nothing
-          }
-        </span>`,
-      )}
-      <button aria-label="New tab" title="New tab" @click=${() => this.addTab()}>＋</button>
-    </div>`;
+    const tabs = session.tabs.map((tab) => {
+      const root = this.rootFor(tab.uri);
+      const path = root ? crumbs(tab.uri, root.uri, root.name).map((c) => c.name) : [];
+      return { title: path.at(-1) ?? nameOf(tab.uri), where: path.join("/") };
+    });
+    return html`<burrow-tabs
+      .tabs=${tabs}
+      .active=${session.active}
+      @tab-activate=${(e: CustomEvent<{ index: number }>) => this.activate(e.detail.index)}
+      @tab-close=${(e: CustomEvent<{ index: number }>) => this.removeTab(e.detail.index)}
+      @tab-move=${(e: CustomEvent<{ from: number; to: number }>) =>
+        this.keep(moveTab(session, e.detail.from, e.detail.to))}
+      @tab-new=${() => this.addTab()}
+    ></burrow-tabs>`;
   }
 
   protected toolBar() {
@@ -483,7 +474,7 @@ export class BurrowApp extends LitElement {
     const session = this.session;
     if (!tab || !session) return nothing;
     const root = this.rootFor(tab.uri);
-    return html`<div class="bar" role="toolbar">
+    return html`<div class="bar tools" role="toolbar">
       <button aria-label="Back" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>‹</button>
       <button aria-label="Forward" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>›</button>
       <button aria-label="Up" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>↑</button>

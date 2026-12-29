@@ -12,6 +12,8 @@
     "src/theme.ts",
     "src/theme.test.ts",
     "src/folders.ts",
-    "src/folders.test.ts"
+    "src/folders.test.ts",
+    "src/tabs-model.ts",
+    "src/tabs-model.test.ts"
   ]
 }
