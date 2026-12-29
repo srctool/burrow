@@ -27,6 +27,7 @@ use crate::jobs::Jobs;
 
 pub const METHODS: &[&str] = &[
     "burrow.roots",
+    "burrow.home",
     "burrow.list",
     "burrow.tree",
     "burrow.folders",
@@ -67,6 +68,34 @@ const TREE_MAX: usize = 10_000;
 /// Folders shown in the tree at most.
 const FOLDERS_MAX: usize = 5_000;
 const SESSION_MAX: usize = 256 * 1024;
+
+/// The `file://` address of a folder on this device.
+#[must_use]
+pub fn file_uri(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let text = text.replace(std::path::MAIN_SEPARATOR, "/");
+    let mut uri = String::from("file://");
+    if !text.starts_with('/') {
+        uri.push('/');
+    }
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+/// The folder a general field starts in, as Finder starts somewhere without being asked: the
+/// user's home.
+fn start_folder() -> Option<PathBuf> {
+    let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
 
 #[derive(Default)]
 pub struct Service {
@@ -415,6 +444,7 @@ impl Service {
                     .collect();
                 Ok(json!({ "roots": roots }))
             }
+            "burrow.home" => Ok(json!({ "uri": start_folder().map(|path| file_uri(&path)) })),
             "burrow.list" => {
                 let p: ListParams = params(args)?;
                 let roots = self.roots();

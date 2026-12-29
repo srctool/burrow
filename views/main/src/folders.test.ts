@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { isGeneral, openFolder, projectOf } from "./folders.js";
+import { Home, isGeneral, openFolder, projectOf } from "./folders.js";
 
 /** A host that answers each method from a table; an `Error` is thrown. */
 function host(answers: Record<string, unknown>) {
@@ -46,4 +46,37 @@ test("FR-1 closing the folder picker opens nothing, and a failure is told", asyn
 test("FR-1 a root's address names its project, so it can be closed", () => {
   assert.equal(projectOf("croft://local/p7/"), "p7");
   assert.equal(projectOf("croft://local/p7"), "p7");
+});
+
+/** A host and sidecar that have a home folder; `open` is what `projects.open` answers. */
+function withHome(open: unknown = { project: { id: "home" } }) {
+  const croft = host({ "projects.open": open });
+  const sidecar = host({ "burrow.home": { uri: "file:///Users/me" } });
+  const asked = () => [...sidecar.asked, ...croft.asked].map(([method]) => method);
+  return { asked, croft, open: new Home(croft.request, sidecar.request) };
+}
+
+test("FR-1 an empty general field opens the home folder by itself", async () => {
+  const home = withHome();
+  assert.equal(await home.open.first(true, 0), true);
+  assert.deepEqual(home.croft.asked, [["projects.open", { uri: "file:///Users/me" }]]);
+});
+
+test("FR-1 a project field and a general field with a folder open nothing by themselves", async () => {
+  const home = withHome();
+  assert.equal(await home.open.first(false, 0), false);
+  assert.equal(await home.open.first(true, 1), false);
+  assert.deepEqual(home.asked(), []);
+});
+
+test("FR-1 the home folder is asked for once, so closing it keeps it closed", async () => {
+  const home = withHome();
+  await home.open.first(true, 0);
+  assert.equal(await home.open.first(true, 0), false);
+  assert.equal(home.croft.asked.length, 1);
+});
+
+test("FR-1 refusing the home folder leaves the field empty", async () => {
+  const denied = Object.assign(new Error("Denied"), { code: -32000 });
+  assert.equal(await withHome(denied).open.first(true, 0), false);
 });

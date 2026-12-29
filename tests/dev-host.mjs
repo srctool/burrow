@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { createReadStream, mkdtempSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 
 const root = resolve(process.argv[2] ?? ".");
 const port = Number(process.argv[3] ?? 4600);
@@ -21,8 +21,12 @@ const binary = resolve(
   import.meta.dirname,
   `../target/debug/burrow-sidecar${process.platform === "win32" ? ".exe" : ""}`,
 );
+// A general field starts with no folders and the folder given here as its home, never the real one.
+const general = Boolean(process.env.GENERAL);
 const sidecar = spawn(binary, [], {
-  env: { ...process.env, BURROW_DEV_ROOT: root },
+  env: general
+    ? { ...process.env, HOME: root, USERPROFILE: root }
+    : { ...process.env, BURROW_DEV_ROOT: root },
   stdio: ["pipe", "pipe", "inherit"],
 });
 
@@ -32,7 +36,18 @@ const runs = new Map();
 const streams = new Map();
 const listeners = new Set();
 const later = () => new Promise((done) => setTimeout(done, 20));
+const opened = new Map();
 async function host(method, params = {}) {
+  if (method === "projects.open") {
+    // The picker opens the home folder too: it is the only folder this stand-in has.
+    const id = params.uri ? "home" : "picked";
+    opened.set(id, { id, name: basename(root) });
+    return { project: opened.get(id) };
+  }
+  if (method === "projects.close") opened.delete(params.projectId);
+  if (method === "projects.list") return { projects: [...opened.values()] };
+  if (method === "projects.roots") return { roots: [`croft://local/${params.projectId}/`] };
+  if (method === "fs.localPath") return { path: root };
   if (method === "storage.path") return { path: storage };
   if (method === "process.spawn") {
     if (params.command !== "ffmpeg" && params.command !== "ffprobe") throw new Error("not allowed");
@@ -164,6 +179,10 @@ addEventListener("message", async (event) => {
   if (method === "fs.streamUrl") return post({ id, result: { url: file() } });
   if (method === "fs.imageUrl") return post({ id, result: { state: "ready", url: file() } });
   if (method === "fields.current") return post({ id, result: { mode: "${MODE}" } });
+  if (method === "projects.open" || method === "projects.close") {
+    const got = await fetch("/host", { method: "POST", body: JSON.stringify({ method, params }) });
+    return post({ id, result: await got.json() });
+  }
   if (method === "fs.watch") return post({ id, result: { watchId: "w" + id } });
   if (method === "streams.read") {
     const got = await fetch("/read", { method: "POST", body: JSON.stringify(params) });
@@ -191,14 +210,17 @@ createServer(async (req, res) => {
     listeners.add(res);
     return void req.on("close", () => listeners.delete(res));
   }
-  if ((url.pathname === "/rpc" || url.pathname === "/read") && req.method === "POST") {
+  if (["/rpc", "/read", "/host"].includes(url.pathname) && req.method === "POST") {
     if (req.headers.origin !== `http://${req.headers.host}`) return void res.writeHead(403).end();
     let body = "";
     for await (const chunk of req) body += chunk;
+    const asked = JSON.parse(body);
     const answer =
       url.pathname === "/read"
-        ? await host("streams.read", JSON.parse(body))
-        : await request(JSON.parse(body).method, JSON.parse(body).params);
+        ? await host("streams.read", asked)
+        : url.pathname === "/host"
+          ? await host(asked.method, asked.params)
+          : await request(asked.method, asked.params);
     return send("application/json", JSON.stringify(answer));
   }
   const inside = (base, path) => {
@@ -208,7 +230,7 @@ createServer(async (req, res) => {
   let file;
   if (url.pathname.startsWith("/app/")) file = inside(dist, url.pathname.slice(5));
   if (url.pathname === "/file") {
-    file = inside(root, url.searchParams.get("uri")?.replace("croft://local/demo/", "") ?? "");
+    file = inside(root, url.searchParams.get("uri")?.replace(/^croft:\/\/local\/[^/]+\//, "") ?? "");
   }
   try {
     if (!file || !statSync(file).isFile()) throw new Error("no file");

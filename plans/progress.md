@@ -104,3 +104,9 @@
 - M6-13, picture-in-picture (FR-29). Permission `ui.pictureInPicture` (shown at install) and a button under a video where the webview allows it.
   - Croft sends `lifecycle.hidden` when Burrow is switched away from, which stopped FFmpeg. While a video floats the view says so (`burrow.play.floating`) and conversions go on; vault 03 Protocol does not list it.
   - Not tried in Croft, nor in WebKit: the button may stay hidden on macOS.
+- M6-15, home folder in a general field (#92; Wiki, 2026-12-29: "it just automatically open like finder").
+  - An empty general field opens the home folder once per view. Croft asks before the first read; **Always allow** ends the question. A "no", or closing the folder, leaves the **Open folder…** screen.
+  - The starting folder is `start_folder` in `burrow-sidecar/src/service.rs`. New sidecar method `burrow.home` -> `uri`; vault 03 Protocol does not list it, and the requirement and screen are not in the vault yet.
+  - No Croft change needed for Home: `projects.open { uri }` asks once. Listing places and volumes still waits on croft#309.
+  - The development host's `GENERAL=1` now starts with no folders, with the given folder as home.
+  - Checked in the development host: opens into the folder, closing it stays closed. **Not tried in Croft**: neither the permission question nor a real home folder.
