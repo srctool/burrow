@@ -9,7 +9,8 @@
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 
 import { type Host, message } from "../host.js";
-import type { Item } from "../model.js";
+import { type Item, previewKind } from "../model.js";
+import "../thumb.js";
 import { webviewCaps } from "./caps.js";
 import { MsePlayer, webviewPlatform } from "./mseplayer.js";
 import { applyPlayback, FRESH, type Playback, speedsWith } from "./playback.js";
@@ -316,7 +317,11 @@ export class BurrowPlayer extends LitElement {
         <button @click=${() => this.#open()}>Open in default app</button>`;
     }
     if (this.idle) return html`<p class="note">Shown in the larger view.</p>`;
-    return html`<video
+    return html`${
+      previewKind(this.item) === "audio"
+        ? html`<burrow-thumb .host=${this.host} .item=${this.item} .large=${true}></burrow-thumb>`
+        : nothing
+    }<video
         src=${this.url ?? nothing}
         controls
         @loadedmetadata=${this.#loaded}
@@ -340,6 +345,11 @@ export class BurrowPlayer extends LitElement {
       max-height: 100%;
       min-height: 0;
       object-fit: contain;
+    }
+    burrow-thumb {
+      --thumb: min(240px, 100%);
+      flex: 0 1 auto;
+      min-height: 0;
     }
     .tracks {
       display: flex;

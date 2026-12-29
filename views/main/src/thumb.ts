@@ -7,6 +7,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import type { Host } from "./host.js";
 import { type Item, kindByName, previewKind } from "./model.js";
 import { formatLength } from "./sections.js";
+import { wavePath } from "./wave.js";
 
 export function icon(item: Item): string {
   if (item.kind === "folder") return "📁";
@@ -23,6 +24,7 @@ export class BurrowThumb extends LitElement {
     large: { attribute: false },
     url: { state: true },
     length: { state: true },
+    peaks: { state: true },
   };
 
   declare item: Item;
@@ -31,6 +33,7 @@ export class BurrowThumb extends LitElement {
   declare host: Host;
   declare private url: string | undefined;
   declare private length: string | undefined;
+  declare private peaks: number[] | undefined;
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("item") && !changed.has("large")) return;
@@ -41,12 +44,21 @@ export class BurrowThumb extends LitElement {
     if (!changed.has("large")) {
       this.url = undefined;
       this.length = undefined;
+      this.peaks = undefined;
     }
     if (previewKind(item) === "video") {
       void this.host.video(item.uri, item.modified).then((video) => {
         if (this.item.uri !== item.uri) return;
         this.url = video.image && `data:image/png;base64,${video.image}`;
         this.length = video.durationMs === undefined ? undefined : formatLength(video.durationMs);
+      });
+      return;
+    }
+    if (previewKind(item) === "audio") {
+      void this.host.art(item.uri, this.large, item.modified).then((art) => {
+        if (this.item.uri !== item.uri) return;
+        this.url = art.image && `data:image/png;base64,${art.image}`;
+        this.peaks = art.peaks;
       });
       return;
     }
@@ -58,6 +70,15 @@ export class BurrowThumb extends LitElement {
   }
 
   override render() {
+    if (this.peaks && !this.url) {
+      return html`<svg
+        viewBox="0 0 ${this.peaks.length} 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path d=${wavePath(this.peaks)} />
+      </svg>`;
+    }
     const picture = this.url
       ? html`<img src=${this.url} alt="" draggable="false" />`
       : html`<span aria-hidden="true">${icon(this.item)}</span>`;
@@ -92,6 +113,14 @@ export class BurrowThumb extends LitElement {
     .length {
       right: 4px;
       bottom: 4px;
+    }
+    svg {
+      width: 100%;
+      height: 70%;
+    }
+    path {
+      stroke: var(--camo-color-primary, currentColor);
+      stroke-width: 0.6;
     }
     img {
       max-width: 100%;
