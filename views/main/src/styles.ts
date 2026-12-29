@@ -171,8 +171,11 @@ export const styles = css`
   }
   .strip {
     display: flex;
-    height: 92px;
+    height: 102px;
+    /* The virtualizer gives itself a 150px minimum, inline, which left a gap under the tiles. */
+    min-height: 102px !important;
     flex: none;
+    scrollbar-width: thin;
   }
   .strip .tile {
     width: 80px;
