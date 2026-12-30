@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-30
+
+A pre-release. It needs Croft 0.11.0 or later. It was tried in the development host only, not in Croft, on Windows or on Linux; see "Check by hand".
+
+### Changed
+
+- Burrow asks for access to the whole computer, once, when you install it. Any folder or disk then opens with no question of its own. You can take it back in Croft's Settings › Permissions, and Burrow then asks about each folder again. It needs Croft 0.11.0 or later.
+- The **Media** tag lists the folders that carry it, as a folder does, without reading what is in them. Opening one shows its pictures and videos with a tree of its subfolders and their counts.
+- Each screen offers only the views that work on it, and the sidebar no longer marks a place while a tag is on screen.
+
+### Fixed
+
+- Opening folders and disks is faster. Burrow no longer reads every file in every opened folder for tags when it starts; on macOS it asks Spotlight for the tagged ones.
+
+### Check by hand
+
+- Update from 0.1.5 in Croft 0.11.0: Croft asks you to allow the update to reach every file on this computer, once.
+- Start in a general field, then click **Projects** and **Macintosh HD** under Disks: each opens, and Croft asks nothing. macOS may still ask its own question for some folders.
+- In Croft's Settings › Permissions, take back **Open any folder or disk, with no question**, then open a disk not opened before: Croft asks about it, and Burrow keeps working.
+- Tap the **Media** tag: it lists the tagged folders straight away, offers only list and grid, and only the tag is marked in the sidebar.
+- Open a tagged folder: its pictures and videos appear with a tree of subfolders and counts, only grid and gallery are offered, and a folder in the tree jumps to its pictures.
+- Search for a name: only the list is offered.
+- Tag a file in Finder, then tap that tag in Burrow: the file is there.
+- Quit and reopen Croft, then open home and a large disk: say if either is still slow.
+
 ## [0.1.5] - 2026-12-30
 
 ### Fixed

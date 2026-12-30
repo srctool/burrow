@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 
-//! The name index, built on its own thread. A search answers from what is there and says
-//! whether a newer walk is still running.
+//! The name index and the search for tagged files, each on its own thread. A question is
+//! answered from what is there and says whether newer work is still running.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +18,11 @@ use crate::service::save;
 /// How long an index is good for before the next question walks again.
 const FRESH: Duration = Duration::from_secs(30);
 const RESULTS: usize = 500;
+
+/// Gives the tagged files under a folder.
+pub type Finder = fn(&Path) -> Vec<PathBuf>;
+/// The folders a question was asked about, and when.
+type Asked = Option<(Vec<PathBuf>, Instant)>;
 
 #[derive(Default)]
 struct State {
@@ -38,12 +43,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Find {
     /// Walks the opened folders again when the index is old or they changed.
-    pub fn refresh(
-        &self,
-        folders: Vec<PathBuf>,
-        tags: &Arc<Mutex<Store>>,
-        tag_file: Option<PathBuf>,
-    ) {
+    pub fn refresh(&self, folders: Vec<PathBuf>) {
         let fresh = lock(&self.state)
             .built
             .as_ref()
@@ -51,16 +51,10 @@ impl Find {
         if fresh || self.busy.swap(true, Ordering::SeqCst) {
             return;
         }
-        let (state, busy, tags) = (self.state.clone(), self.busy.clone(), tags.clone());
+        let (state, busy) = (self.state.clone(), self.busy.clone());
         std::thread::spawn(move || {
-            let mut changed = false;
-            // The lock is taken per file, so listings stay quick during a walk.
-            let index = Index::build(&folders, &AtomicBool::new(false), |path| {
-                changed |= lock(&tags).seen(path);
-            });
-            if changed {
-                save(&lock(&tags), tag_file.as_deref());
-            }
+            // Names only: reading each file's tags too takes about a hundred times as long.
+            let index = Index::build(&folders, &AtomicBool::new(false), |_| {});
             let mut state = lock(&state);
             state.index = Arc::new(index);
             state.built = Some((folders, Instant::now()));
@@ -101,5 +95,81 @@ impl Find {
             .map(Path::to_owned)
             .collect();
         (found, index.capped)
+    }
+}
+
+/// The files under a folder that the system knows to be tagged: Spotlight on macOS. Elsewhere
+/// Burrow's own store is the only record, and there is nothing to ask.
+fn system_tagged(folder: &Path) -> Vec<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    std::process::Command::new("/usr/bin/mdfind")
+        .arg("-0")
+        .arg("-onlyin")
+        .arg(folder)
+        .arg("kMDItemUserTags == '*'")
+        .output()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .split('\0')
+                .filter(|line| !line.is_empty())
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Finds tagged files that no listing has shown yet, on its own thread, without a walk.
+#[derive(Default)]
+pub struct TagSearch {
+    finder: Mutex<Option<Finder>>,
+    asked: Arc<Mutex<Asked>>,
+    busy: Arc<AtomicBool>,
+}
+
+impl TagSearch {
+    pub fn set_finder(&self, finder: Finder) {
+        *lock(&self.finder) = Some(finder);
+    }
+
+    /// Asks again when the answer is old or the opened folders changed.
+    pub fn refresh(
+        &self,
+        folders: Vec<PathBuf>,
+        tags: &Arc<Mutex<Store>>,
+        tag_file: Option<PathBuf>,
+    ) {
+        let fresh = lock(&self.asked)
+            .as_ref()
+            .is_some_and(|(of, at)| *of == folders && at.elapsed() < FRESH);
+        if fresh || self.busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let finder = lock(&self.finder).unwrap_or(system_tagged);
+        let (asked, busy, tags) = (self.asked.clone(), self.busy.clone(), tags.clone());
+        std::thread::spawn(move || {
+            let mut paths: Vec<PathBuf> = folders.iter().flat_map(|f| finder(f)).collect();
+            // What was tagged before and isn't now is read again too.
+            paths.extend(
+                lock(&tags)
+                    .paths()
+                    .into_iter()
+                    .filter(|path| folders.iter().any(|f| path.starts_with(f))),
+            );
+            let mut changed = false;
+            for path in paths {
+                changed |= lock(&tags).seen(&path);
+            }
+            if changed {
+                save(&lock(&tags), tag_file.as_deref());
+            }
+            *lock(&asked) = Some((folders, Instant::now()));
+            busy.store(false, Ordering::SeqCst);
+        });
+    }
+
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::SeqCst)
     }
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { freshSession, type Item, restore, viewOf } from "./model.js";
-import { formatLength, gridRows, rowStep, sectionsOf } from "./sections.js";
+import { folderTree, formatLength, gridRows, rowStep, sectionsOf } from "./sections.js";
 
 const ROOT = "file:///p/";
 const item = (path: string): Item => ({
@@ -77,4 +77,16 @@ test("FR-38 a media folder opens as a grid, and keeps its own view choice", () =
   assert.equal(restore(JSON.parse(JSON.stringify(kept)), [ROOT])?.tabs[0]?.mediaView, "gallery");
   const odd = restore({ ...session, tabs: [{ ...tab, mediaView: "x" }] }, [ROOT]);
   assert.equal(odd?.tabs[0]?.mediaView, undefined);
+});
+
+test("FR-38 the folder tree nests every subfolder and counts what is under it", () => {
+  const items = ["a/1", "a/deep/2", "a/deep/3", "b/c/4", "top"].map(item);
+  const tree = folderTree(sectionsOf(items, ROOT), ROOT);
+  const shape = (nodes: typeof tree): unknown[] =>
+    nodes.map((n) => [n.name, n.count, shape(n.children)]);
+  assert.deepEqual(shape(tree), [
+    ["a", 3, [["deep", 2, []]]],
+    ["b", 1, [["c", 1, []]]],
+  ]);
+  assert.equal(tree[0]?.children[0]?.uri, "file:///p/a/deep");
 });

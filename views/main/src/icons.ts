@@ -6,6 +6,7 @@
 import arrowBack from "@material-symbols/svg-300/outlined/arrow_back.svg?raw";
 import arrowForward from "@material-symbols/svg-300/outlined/arrow_forward.svg?raw";
 import arrowUp from "@material-symbols/svg-300/outlined/arrow_upward.svg?raw";
+import chevronRight from "@material-symbols/svg-300/outlined/chevron_right.svg?raw";
 import glyphCloud from "@material-symbols/svg-300/outlined/cloud.svg?raw";
 import newFolder from "@material-symbols/svg-300/outlined/create_new_folder.svg?raw";
 import glyphDocument from "@material-symbols/svg-300/outlined/description.svg?raw";
@@ -15,6 +16,7 @@ import grid from "@material-symbols/svg-300/outlined/grid_view.svg?raw";
 import glyphDisk from "@material-symbols/svg-300/outlined/hard_drive.svg?raw";
 import glyphHome from "@material-symbols/svg-300/outlined/home.svg?raw";
 import glyphImage from "@material-symbols/svg-300/outlined/image.svg?raw";
+import expandMore from "@material-symbols/svg-300/outlined/keyboard_arrow_down.svg?raw";
 import glyphVideo from "@material-symbols/svg-300/outlined/movie.svg?raw";
 import glyphAudio from "@material-symbols/svg-300/outlined/music_note.svg?raw";
 import glyphPdf from "@material-symbols/svg-300/outlined/picture_as_pdf.svg?raw";
@@ -42,6 +44,8 @@ const ICONS = {
   arrowBack,
   arrowForward,
   arrowUp,
+  chevronRight,
+  expandMore,
   columns,
   gallery,
   grid,

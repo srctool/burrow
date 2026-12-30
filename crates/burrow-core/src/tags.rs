@@ -138,26 +138,38 @@ impl Store {
     }
 
     /// Notes what a walk or a listing saw, so Finder's own tags show in Burrow.
-    #[cfg(target_os = "macos")]
     pub fn seen(&mut self, path: &Path) -> bool {
+        self.seen_tags(path).0
+    }
+
+    /// Every file the store knows to carry a tag.
+    pub fn paths(&self) -> Vec<PathBuf> {
+        self.files.keys().cloned().collect()
+    }
+
+    /// [`Self::seen`], and the file's tags from the same read.
+    #[cfg(target_os = "macos")]
+    pub fn seen_tags(&mut self, path: &Path) -> (bool, Vec<String>) {
         let tags = finder::read(path);
         let mut new = false;
         for (name, color) in &tags {
             new |= self.colors.get(name) != Some(color);
             self.colors.insert(name.clone(), *color);
         }
+        let listed: Vec<String> = tags.iter().map(|(name, _)| name.clone()).collect();
         let names: BTreeSet<String> = tags.into_iter().map(|(name, _)| name).collect();
         if names.is_empty() {
-            return self.files.remove(path).is_some() || new;
+            return (self.files.remove(path).is_some() || new, listed);
         }
         new |= self.files.get(path) != Some(&names);
         self.files.insert(path.to_owned(), names);
-        new
+        (new, listed)
     }
 
+    /// [`Self::seen`], and the file's tags from the same read.
     #[cfg(not(target_os = "macos"))]
-    pub fn seen(&mut self, _: &Path) -> bool {
-        false
+    pub fn seen_tags(&mut self, path: &Path) -> (bool, Vec<String>) {
+        (false, self.of(path))
     }
 
     fn write(&mut self, path: &Path, names: BTreeSet<String>) -> Result<()> {
