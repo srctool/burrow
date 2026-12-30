@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Fixed
+
+- In a general field, opening a second disk or folder outside the first no longer fails with "That address is outside this project", and pictures and video keep loading in both. ([#117](https://github.com/srctool/burrow/issues/117))
+
 ## [0.1.4] - 2026-12-30
 
 A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Windows or on Linux; see "Check by hand".

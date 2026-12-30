@@ -16,6 +16,8 @@
     "src/tabs-model.ts",
     "src/places-model.ts",
     "src/places-model.test.ts",
+    "src/active.ts",
+    "src/active.test.ts",
     "src/sections.ts",
     "src/sections.test.ts",
     "src/tabs-model.test.ts"
