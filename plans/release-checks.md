@@ -1,5 +1,16 @@
 # Checks by hand on the release build
 
+## v0.1.6
+
+- [ ] Update from 0.1.5 in Croft 0.11.0: Croft asks you to allow the update to reach every file on this computer, once.
+- [ ] Start in a general field, then click **Projects** and **Macintosh HD** under Disks: each opens, and Croft asks nothing. macOS may still ask its own question for some folders.
+- [ ] In Croft's Settings › Permissions, take back **Open any folder or disk, with no question**, then open a disk not opened before: Croft asks about it, and Burrow keeps working.
+- [ ] Tap the **Media** tag: it lists the tagged folders straight away, offers only list and grid, and only the tag is marked in the sidebar.
+- [ ] Open a tagged folder: its pictures and videos appear with a tree of subfolders and counts, only grid and gallery are offered, and a folder in the tree jumps to its pictures.
+- [ ] Search for a name: only the list is offered.
+- [ ] Tag a file in Finder, then tap that tag in Burrow: the file is there.
+- [ ] Quit and reopen Croft, then open home and a large disk: say if either is still slow.
+
 ## v0.1.5
 
 - [ ] Start in a general field with home open, then click **Projects** under Disks: it opens, with no "outside this project".
