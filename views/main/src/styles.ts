@@ -152,6 +152,17 @@ export const styles = css`
     padding: 0;
     opacity: 0.7;
   }
+  .section {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 10px 16px 4px;
+    font-size: 13px;
+  }
+  .section span {
+    opacity: 0.6;
+    font-weight: 400;
+  }
   .tiles {
     display: flex;
     width: 100%;

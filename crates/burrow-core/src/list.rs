@@ -3,8 +3,9 @@
 
 //! One folder's entries. Order is the view's job.
 
+use std::collections::VecDeque;
 use std::fs::{self, Metadata};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
@@ -104,6 +105,62 @@ pub fn folder(roots: &Roots, path: &Path, hidden: bool) -> Result<Vec<Item>> {
         .collect())
 }
 
+const MEDIA: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif", "ico", "heic", "heif", "tif",
+    "tiff", "mp4", "m4v", "webm", "mov", "mkv", "ogv",
+];
+
+/// Whether a file of this name is a picture or a video.
+#[must_use]
+pub fn is_media(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| MEDIA.iter().any(|m| e.eq_ignore_ascii_case(m)))
+}
+
+/// The pictures and videos in the folder at `path` and in every folder below it, the shallow ones
+/// first, and whether there were more than `most`. Linked folders aren't walked, and neither are
+/// the machine-made trees that search leaves out.
+pub fn media(roots: &Roots, path: &Path, hidden: bool, most: usize) -> Result<(Vec<Item>, bool)> {
+    let top = fs::read_dir(path).map_err(|e| Error::io("burrow-browse-list-failed", path, &e))?;
+    let mut files = Vec::new();
+    let mut folders: VecDeque<PathBuf> = VecDeque::new();
+    let mut reading = Some(top);
+    loop {
+        let entries = match reading.take() {
+            Some(entries) => entries,
+            // A folder below that can't be read is left out.
+            None => match folders.pop_front() {
+                Some(folder) => match fs::read_dir(&folder) {
+                    Ok(entries) => entries,
+                    Err(_) => continue,
+                },
+                None => break,
+            },
+        };
+        for entry in entries.flatten() {
+            let Some(found) = item(roots, &entry.path()) else {
+                continue;
+            };
+            if found.hidden && !hidden {
+                continue;
+            }
+            if found.kind == EntryKind::Folder {
+                if !found.link && !crate::search::skipped(&found.name) {
+                    folders.push_back(entry.path());
+                }
+            } else if is_media(&found.name) {
+                if files.len() >= most {
+                    return Ok((files, true));
+                }
+                files.push(found);
+            }
+        }
+    }
+    Ok((files, false))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -125,5 +182,56 @@ mod tests {
         assert_eq!(shown[1].kind, EntryKind::Folder);
         assert_eq!(shown[1].uri, "croft://local/p1/sub");
         assert_eq!(folder(&roots, dir.path(), true).unwrap().len(), 3);
+    }
+
+    fn roots(dir: &Path) -> Roots {
+        Roots::new(vec![Root::new("croft://local/p1", "p", dir)])
+    }
+
+    #[test]
+    fn fr38_a_media_tree_holds_the_pictures_and_videos_of_every_subfolder() {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["a/deep", ".hidden", "node_modules"] {
+            fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        for file in [
+            "top.PNG",
+            "a/one.mp4",
+            "a/deep/two.jpg",
+            "a/notes.md",
+            "a/song.mp3",
+            ".hidden/no.png",
+            "node_modules/no.png",
+        ] {
+            fs::write(dir.path().join(file), "x").unwrap();
+        }
+        let (items, capped) = media(&roots(dir.path()), dir.path(), false, 100).unwrap();
+        let mut names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["one.mp4", "top.PNG", "two.jpg"]);
+        assert!(!capped);
+        let all = media(&roots(dir.path()), dir.path(), true, 100).unwrap().0;
+        assert_eq!(all.len(), 4);
+    }
+
+    #[test]
+    fn fr38_a_big_media_tree_keeps_the_shallow_files_and_says_it_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("sub/deep.png"), "x").unwrap();
+        fs::write(dir.path().join("top.png"), "x").unwrap();
+        let (items, capped) = media(&roots(dir.path()), dir.path(), false, 1).unwrap();
+        assert_eq!(items[0].name, "top.png");
+        assert!(capped);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fr38_a_linked_folder_is_not_walked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("loop")).unwrap();
+        fs::write(dir.path().join("a.png"), "x").unwrap();
+        let found = media(&roots(dir.path()), dir.path(), false, 100).unwrap().0;
+        assert_eq!(found.len(), 1);
     }
 }

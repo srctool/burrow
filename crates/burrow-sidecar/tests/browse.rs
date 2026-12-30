@@ -69,6 +69,68 @@ fn fr37_copy_path_gives_the_real_paths() {
 }
 
 #[test]
+fn fr38_a_marked_folder_says_so_and_the_tag_shows_every_marked_folders_media() {
+    let dir = tempfile::tempdir().unwrap();
+    for file in [
+        "one/a.png",
+        "one/sub/b.mp4",
+        "one/c.txt",
+        "two/d.jpg",
+        "plain/e.png",
+        "loose.gif",
+    ] {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "x").unwrap();
+    }
+    let service = Service::default();
+    service.set_storage(dir.path().join(".store"));
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let listed = |uri: &str| {
+        service
+            .handle("burrow.list", json!({ "uri": uri }))
+            .unwrap()
+    };
+    assert_eq!(listed("croft://local/p1/one").get("media"), None);
+
+    // The same folder twice over (marked, and inside a marked one) is shown once.
+    service
+        .handle(
+            "burrow.tag.set",
+            json!({ "uris": [
+                "croft://local/p1/one",
+                "croft://local/p1/one/sub",
+                "croft://local/p1/two",
+                "croft://local/p1/loose.gif",
+            ], "add": ["Media"], "remove": [] }),
+        )
+        .unwrap();
+    assert_eq!(listed("croft://local/p1/one")["media"], true);
+
+    let names = |args: serde_json::Value| {
+        let got = service.handle("burrow.media", args).unwrap();
+        assert_eq!(got["capped"], false);
+        let mut names: Vec<String> = got["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(
+        names(json!({ "uri": "croft://local/p1/one" })),
+        ["a.png", "b.mp4"]
+    );
+    assert_eq!(names(json!({})), ["a.png", "b.mp4", "d.jpg", "loose.gif"]);
+}
+
+#[test]
 fn fr3_the_session_comes_back_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let first = Service::default();

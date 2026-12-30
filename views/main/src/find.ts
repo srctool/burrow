@@ -6,7 +6,8 @@ import { type CSSResultGroup, css, html, nothing } from "lit";
 
 import { BurrowFiles, type Entry } from "./files.js";
 import { message } from "./host.js";
-import { type Item, isMedia, parentOf, sortItems } from "./model.js";
+import { type Item, isMedia, parentOf, sortItems, type ViewKind } from "./model.js";
+import { type GridRow, gridRows, type Section, sectionsOf } from "./sections.js";
 
 interface Tag {
   name: string;
@@ -22,7 +23,12 @@ interface Found {
   items: Item[];
   busy: boolean;
   capped?: boolean;
+  /** The Media tag's files, by folder. */
+  sections?: Section[];
 }
+
+/** The tag that makes a folder a media folder; it shows what is inside them (FR-38). */
+const MEDIA = "Media";
 
 /** Finder's colour numbers. */
 const COLORS = [
@@ -197,6 +203,16 @@ export class BurrowFind extends BurrowFiles {
     this.#asked += 1;
     const asked = this.#asked;
     try {
+      if (name === MEDIA) {
+        const got = await this.host.call<{ items: Item[]; capped: boolean }>("burrow.media", {
+          hidden: this.showsHidden(),
+        });
+        if (asked !== this.#asked) return;
+        const sections = sectionsOf(sortItems(got.items, { key: "name", down: false }));
+        const items = sections.flatMap((s) => s.items);
+        this.found = { at, tag: name, items, sections, busy: false, capped: got.capped };
+        return;
+      }
       const got = await this.host.call<{ items: Item[] }>("burrow.tagged", { name });
       if (asked !== this.#asked) return;
       // Media first, the order they are drawn in, so the arrows follow the eye.
@@ -215,6 +231,23 @@ export class BurrowFind extends BurrowFiles {
 
   override items(uri = this.tab?.uri): Item[] {
     return this.found && uri === this.tab?.uri ? this.found.items : super.items(uri);
+  }
+
+  /** The Media tag shows a gallery or a grid, whatever the folder behind it shows. */
+  protected override view(): ViewKind {
+    const view = super.view();
+    if (!this.found?.sections) return view;
+    return view === "gallery" ? view : "grid";
+  }
+
+  protected override grouped(): GridRow[] | undefined {
+    if (!this.found) return super.grouped();
+    const sections = this.found.sections;
+    return sections && this.view() === "grid" ? gridRows(sections, this.perRow) : undefined;
+  }
+
+  protected override capped(): boolean {
+    return this.found ? this.found.sections !== undefined && !!this.found.capped : super.capped();
   }
 
   protected override tools(): unknown {
@@ -281,7 +314,11 @@ export class BurrowFind extends BurrowFiles {
     const found = this.found;
     if (!found) return super.body();
     const title = found.tag ? `Tagged “${found.tag}”` : `Names with “${this.query}”`;
-    const note = found.busy ? "still looking…" : found.capped ? "not every folder was read" : "";
+    const note = found.busy
+      ? "still looking…"
+      : found.capped && !found.sections
+        ? "not every folder was read"
+        : "";
     return html`<div class="found">
         <strong>${title} <span class="where">${note}</span></strong>
         <button @click=${() => this.close()}>Close</button>
@@ -303,9 +340,12 @@ export class BurrowFind extends BurrowFiles {
         .renderItem=${(item: Item) => this.row(item)}
       ></lit-virtualizer>`;
     }
+    if (found.sections) {
+      return this.view() === "gallery" ? this.galleryView(items) : this.gridView(items);
+    }
     const media = items.filter(isMedia);
     const others = items.filter((i) => !isMedia(i));
-    if (this.tab?.view === "gallery" && media.length) {
+    if (this.view() === "gallery" && media.length) {
       return html`${this.galleryView(media)}
         ${others.length ? html`<div class="others">${others.map((item) => this.row(item))}</div>` : nothing}`;
     }
@@ -327,7 +367,8 @@ export class BurrowFind extends BurrowFiles {
       (name) =>
         html`<span title=${name}>${this.dot(this.tags.find((t) => t.name === name)?.color ?? 0)}</span>`,
     );
-    if (!this.found) return dots;
+    // The Media tag's headings already say which folder a file is in.
+    if (!this.found || this.found.sections) return dots;
     const above = parentOf(item.uri, this.rootUris());
     const where = above ? decodeURI(above.replace(/^croft:\/\/[^/]+\/[^/]+\//, "")) : "";
     return html`${dots}<span class="where">${where}</span>`;
@@ -356,6 +397,7 @@ export class BurrowFind extends BurrowFiles {
     return [
       ...super.entries(item),
       { label: "Tags…", run: () => (this.tagging = this.targets()) },
+      ...(item.kind === "folder" && !item.inside ? [this.mediaEntry(item)] : []),
       ...(this.found && above
         ? [
             {
@@ -368,6 +410,19 @@ export class BurrowFind extends BurrowFiles {
           ]
         : []),
     ];
+  }
+
+  private mediaEntry(item: Item): Entry {
+    const marked = item.tags?.includes(MEDIA) === true;
+    return {
+      label: marked ? "Stop showing as media folder" : "Show as media folder",
+      run: () =>
+        void this.act("burrow.tag.set", {
+          uris: [item.uri],
+          add: marked ? [] : [MEDIA],
+          remove: marked ? [MEDIA] : [],
+        }),
+    };
   }
 
   private colorChoice(chosen: number) {
