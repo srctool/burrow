@@ -2,11 +2,20 @@
 
 ## [Unreleased]
 
-## [Unreleased]
+## [0.1.5] - 2026-12-30
 
 ### Fixed
 
 - In a general field, opening a second disk or folder outside the first no longer fails with "That address is outside this project", and pictures and video keep loading in both. ([#117](https://github.com/srctool/burrow/issues/117))
+
+### Check by hand
+
+- Start in a general field with home open, then click **Projects** under Disks: it opens, with no "outside this project".
+- Click **Macintosh HD**: it opens too. Then go back to home and to Projects.
+- Switch between home and another disk in grid view: pictures and video frames load in both.
+- Add a file from another app to the folder on screen, after switching disks once: it appears by itself.
+- Croft asks about each disk once, and not again when you switch back.
+- Quit and reopen Croft, then open a second disk again.
 
 ## [0.1.4] - 2026-12-30
 
