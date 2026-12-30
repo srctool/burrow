@@ -54,6 +54,8 @@ import { icon } from "./thumb.js";
 interface Root {
   uri: string;
   name: string;
+  /** Where it is, as a `file://` address. */
+  file: string;
 }
 
 interface Listing {
@@ -159,7 +161,9 @@ export class BurrowApp extends LitElement {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
       let roots = await this.loadRoots();
-      if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
+      await this.host.active.opening(async () => {
+        if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
+      });
       const first = roots[0];
       if (!first) {
         // Nothing is open to show or watch; the sidebar is still there.
@@ -184,6 +188,7 @@ export class BurrowApp extends LitElement {
       // A disk's root has no name of its own; its place has.
       const all = Object.values(this.sidebarPlaces ?? {}).flat() as Place[];
       roots = roots.map((r) => ({ ...r, name: all.find((p) => p.uri === r.uri)?.name ?? r.name }));
+      this.host.active.roots = roots;
     }
     this.roots = roots;
     return roots;
@@ -206,14 +211,17 @@ export class BurrowApp extends LitElement {
       if (!uri) {
         const request = <T>(method: string, params?: unknown) =>
           this.host.request<T>(method, params);
-        if (!(await openPlace(request, place.file))) {
+        const opened = await this.host.active.opening(async () => {
+          if (!(await openPlace(request, place.file))) return undefined;
+          return this.loadRoots();
+        });
+        if (!opened) {
           this.failed = `Burrow wasn't allowed to open ${place.name}.`;
           return;
         }
-        const roots = await this.loadRoots();
         const all = Object.values(this.sidebarPlaces ?? {}).flat() as Place[];
         uri = all.find((p) => p.file === place.file)?.uri;
-        if (!uri || !roots.length) return;
+        if (!uri || !opened.length) return;
         if (!this.session) {
           this.session = freshSession(uri);
           this.failed = "";

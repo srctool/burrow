@@ -34,6 +34,10 @@ const sidecar = spawn(binary, [], {
 
 const waiting = new Map();
 const opened = new Map();
+// As Croft does in a general field, file calls answer only for the folder opened last.
+let newest;
+const elsewhere = (uri) => general && new URL(uri).pathname.split("/")[1] !== newest;
+const OUTSIDE = { code: -32000, message: "That address is outside this project." };
 /** Folders inside the given one only; the picker stands for the given folder itself. */
 function open(uri) {
   const path = uri ? fileURLToPath(uri) : root;
@@ -43,6 +47,7 @@ function open(uri) {
   if (process.env.REFUSE) throw Object.assign(new Error("No."), { code: -32000 });
   const id = path === root ? "home" : `p${Buffer.from(path).toString("hex").slice(-12)}`;
   opened.set(id, { id, name: basename(path), path });
+  newest = id;
   return { project: { id, name: basename(path) } };
 }
 /** What the sidecar and the view ask of Croft. */
@@ -50,10 +55,14 @@ function host(method, params = {}) {
   if (method === "storage.path") return { path: storage };
   if (method === "settings.get") return { value: process.env.START ?? "" };
   if (method === "projects.open") return open(params.uri);
+  if (["fs.watch", "fs.streamUrl", "fs.imageUrl", "openers.open"].includes(method)) {
+    if (elsewhere(params.uri)) throw Object.assign(new Error(OUTSIDE.message), OUTSIDE);
+  }
   if (method === "projects.close") opened.delete(params.projectId);
   if (method === "projects.list") return { projects: [...opened.values()] };
   if (method === "projects.roots") return { roots: [`croft://local/${params.projectId}/`] };
   if (method === "fs.localPath") {
+    if (elsewhere(params.uri)) throw Object.assign(new Error(OUTSIDE.message), OUTSIDE);
     return { path: opened.get(new URL(params.uri).pathname.split("/")[1])?.path };
   }
   return {};
@@ -80,7 +89,11 @@ sidecar.stdout.on("data", (chunk) => {
     const message = JSON.parse(buffer.subarray(end + 4, end + 4 + length));
     buffer = buffer.subarray(end + 4 + length);
     if (message.method && message.id !== undefined) {
-      send({ id: message.id, result: host(message.method, message.params) });
+      try {
+        send({ id: message.id, result: host(message.method, message.params) });
+      } catch (error) {
+        send({ id: message.id, error: { code: error.code, message: error.message } });
+      }
     } else {
       waiting.get(message.id)?.(message);
       waiting.delete(message.id);
@@ -137,6 +150,10 @@ addEventListener("message", async (event) => {
   const { id, method, params } = event.data ?? {};
   if (event.source !== frame.contentWindow || !method || id === undefined) return;
   const file = () => "/file?uri=" + encodeURIComponent(params.uri);
+  if (["fs.watch", "fs.streamUrl", "fs.imageUrl", "openers.open"].includes(method)) {
+    const got = await (await fetch("/host", { method: "POST", body: JSON.stringify({ method, params }) })).json();
+    if (got.error) { console.warn(method, params.uri, got.error.message); return post({ id, error: got.error }); }
+  }
   if (method === "fs.streamUrl") return post({ id, result: { url: file() } });
   if (method === "fs.imageUrl") return post({ id, result: { state: "ready", url: file() } });
   if (method === "fields.current") return post({ id, result: { mode: "${MODE}" } });
@@ -183,7 +200,8 @@ createServer(async (req, res) => {
   let file;
   if (url.pathname.startsWith("/app/")) file = inside(dist, url.pathname.slice(5));
   if (url.pathname === "/file") {
-    file = inside(root, url.searchParams.get("uri")?.replace(/^croft:\/\/local\/[^/]+\//, "") ?? "");
+    const [, id = "", path = ""] = /^croft:\/\/local\/([^/]+)\/(.*)$/.exec(url.searchParams.get("uri") ?? "") ?? [];
+    file = inside(opened.get(id)?.path ?? root, path);
   }
   try {
     if (!file || !statSync(file).isFile()) throw new Error("no file");
