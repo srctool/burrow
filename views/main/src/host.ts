@@ -41,14 +41,14 @@ export class Host {
   }
 
   /** Watches one folder; returns what stops it. */
-  watch(uri: string, changed: () => void): () => void {
+  watch(uri: string, changed: () => void, recursive = false): () => void {
     let watchId: string | undefined;
     let stopped = false;
     const listener: Listener = (params) => {
       if ((params as { watchId?: string }).watchId === watchId) changed();
     };
     this.#changed.add(listener);
-    this.request<{ watchId: string }>("fs.watch", { uri })
+    this.request<{ watchId: string }>("fs.watch", { uri, ...(recursive && { recursive }) })
       .then((made) => {
         if (stopped) this.request("fs.unwatch", { watchId: made.watchId }).catch(() => {});
         else watchId = made.watchId;

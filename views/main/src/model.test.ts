@@ -12,6 +12,7 @@ import {
   goBack,
   goForward,
   type Item,
+  kindLabel,
   moveTab,
   NOTHING,
   newTab,
@@ -19,6 +20,7 @@ import {
   previewKind,
   restore,
   select,
+  shortDate,
   sortItems,
   stepped,
 } from "./model.js";
@@ -85,4 +87,31 @@ test("FR-9 selection by click, toggle, range and arrows", () => {
   assert.deepEqual([...select(one, order, "b", "toggle").uris], []);
   assert.equal(stepped(order, "d", 1), "d");
   assert.equal(stepped(order, undefined, 1), "a");
+});
+
+test("FR-37 kinds read as words", () => {
+  assert.equal(kindLabel(item("a", "folder")), "Folder");
+  assert.equal(kindLabel(item("a.PNG")), "PNG image");
+  assert.equal(kindLabel(item("a.mp4")), "MP4 video");
+  assert.equal(kindLabel(item("a.mp3")), "MP3 audio");
+  assert.equal(kindLabel(item("a.md")), "Markdown document");
+  assert.equal(kindLabel(item("a.pdf")), "PDF document");
+  assert.equal(kindLabel(item("a.txt")), "Plain text");
+  assert.equal(kindLabel(item("LICENSE")), "Plain text");
+  assert.equal(kindLabel(item("a.json")), "JSON file");
+  assert.equal(kindLabel(item("a.zip", "archive")), "ZIP archive");
+  assert.equal(kindLabel(item("a.xyz")), "XYZ file");
+  assert.equal(kindLabel(item("noext")), "Document");
+});
+
+test("FR-37 recent dates read Today and Yesterday, older ones leave out the time", () => {
+  const now = new Date(2026, 11, 30, 12, 0).getTime();
+  assert.match(shortDate(new Date(2026, 11, 30, 0, 5).getTime(), now), /^Today, /);
+  assert.match(shortDate(new Date(2026, 11, 29, 23, 59).getTime(), now), /^Yesterday, /);
+  const older = new Date(2026, 11, 28, 9, 30).getTime();
+  assert.equal(
+    shortDate(older, now),
+    new Date(older).toLocaleDateString(undefined, { dateStyle: "medium" }),
+  );
+  assert.equal(shortDate(0, now), "");
 });

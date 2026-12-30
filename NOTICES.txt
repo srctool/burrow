@@ -12,6 +12,6 @@ full text of this paragraph, starting from "UnRAR source code"
 words, is included in license, or in documentation if license
 is not available, and in source code comments of resulting package.
 
-== Material Symbols (Google), the toolbar's icons ==
+== Material Symbols (Google), Burrow's icons ==
 
 Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

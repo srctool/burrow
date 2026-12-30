@@ -31,6 +31,8 @@ export interface Sort {
 export interface Tab {
   uri: string;
   view: ViewKind;
+  /** The view chosen for media folders, kept apart from the ordinary one (FR-38). */
+  mediaView?: ViewKind;
   back: string[];
   forward: string[];
 }
@@ -43,6 +45,11 @@ export interface Session {
   panel: boolean;
   panelWidth: number;
   sidebarWidth: number;
+}
+
+/** The view a tab shows: a media folder opens as a grid. */
+export function viewOf(tab: Tab, media: boolean): ViewKind {
+  return media ? (tab.mediaView ?? "grid") : tab.view;
 }
 
 export function newTab(uri: string, view: ViewKind = "list"): Tab {
@@ -74,7 +81,12 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
   const from = kept as Partial<Session>;
   const tabs = (Array.isArray(from.tabs) ? from.tabs : [])
     .filter((tab) => typeof tab?.uri === "string" && rootOf(tab.uri, roots) !== undefined)
-    .map((tab) => newTab(tab.uri, VIEWS.includes(tab.view) ? tab.view : "list"));
+    .map(
+      (tab): Tab => ({
+        ...newTab(tab.uri, VIEWS.includes(tab.view) ? tab.view : "list"),
+        ...(tab.mediaView && VIEWS.includes(tab.mediaView) && { mediaView: tab.mediaView }),
+      }),
+    );
   if (tabs.length === 0) return null;
   const base = freshSession(first);
   return {
@@ -156,7 +168,7 @@ export function moveTab(session: Session, from: number, to: number): Session {
   return { ...session, tabs, active: Math.max(0, tabs.indexOf(current ?? moved)) };
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** Folders first, then by the chosen column; names break ties in natural order. */
 export function sortItems(items: readonly Item[], sort: Sort): Item[] {
@@ -223,6 +235,31 @@ export function formatSize(bytes: number): string {
     unit += 1;
   } while (size >= 999.5 && unit < units.length - 1);
   return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
+}
+
+/** The kind column's words. */
+export function kindLabel(item: Item): string {
+  if (item.kind === "folder") return "Folder";
+  const ext = extension(item.name).toUpperCase();
+  if (item.kind === "archive") return ext ? `${ext} archive` : "Archive";
+  const kind = kindByName(item);
+  if (kind === "markdown") return "Markdown document";
+  if (kind === "pdf") return "PDF document";
+  if (kind === "text" && (ext === "TXT" || !ext)) return "Plain text";
+  if (!ext) return "Document";
+  return `${ext} ${kind === "text" || kind === "none" ? "file" : kind}`;
+}
+
+/** The list's date: the time for today and yesterday, the day alone before that. */
+export function shortDate(millis: number, now = Date.now()): string {
+  if (!millis) return "";
+  const date = new Date(millis);
+  const day = new Date(now);
+  const time = () => date.toLocaleTimeString(undefined, { timeStyle: "short" });
+  if (date.toDateString() === day.toDateString()) return `Today, ${time()}`;
+  day.setDate(day.getDate() - 1);
+  if (date.toDateString() === day.toDateString()) return `Yesterday, ${time()}`;
+  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
 export function formatDate(millis: number): string {

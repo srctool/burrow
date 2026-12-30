@@ -10,6 +10,8 @@ export interface Place {
   file: string;
   /** Its address in Burrow, once it is inside an opened folder. */
   uri?: string;
+  /** The person's own home folder. */
+  home?: boolean;
 }
 
 export interface Places {

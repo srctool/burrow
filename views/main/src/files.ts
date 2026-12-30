@@ -241,12 +241,11 @@ export class BurrowFiles extends BurrowApp {
   }
 
   private async copyPath(): Promise<void> {
-    const text = this.targets()
-      .map((i) => i.uri)
-      .join("\n");
+    const uris = this.targets().map((i) => i.uri);
     try {
+      const { paths } = await this.host.call<{ paths: string[] }>("burrow.paths", { uris });
       await this.host.request("clipboard.write", {
-        items: [{ type: "text/plain", data: text }],
+        items: [{ type: "text/plain", data: paths.join("\n") }],
       });
     } catch (error) {
       this.say(message(error));
@@ -265,7 +264,7 @@ export class BurrowFiles extends BurrowApp {
         : []),
       { label: "Duplicate", run: () => this.duplicate() },
       { label: "Rename…", keys: "F2", run: () => this.rename(item) },
-      { label: "Copy address", run: () => this.copyPath() },
+      { label: "Copy path", run: () => this.copyPath() },
       ...(folder && this.general && !item.inside
         ? [
             {

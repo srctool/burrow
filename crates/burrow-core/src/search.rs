@@ -7,6 +7,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// Trees that are machine-made and huge aren't what a person looks for.
+pub(crate) fn skipped(name: &str) -> bool {
+    ["node_modules", ".git", "target"]
+        .iter()
+        .any(|s| name.eq_ignore_ascii_case(s))
+}
+
 /// Past this the walk stops and results say they are incomplete.
 const MAX_NAMES: usize = 1_000_000;
 
@@ -37,8 +44,7 @@ impl Index {
                 let name = entry.file_name().to_string_lossy().to_lowercase();
                 let path = entry.path();
                 seen(&path);
-                // Trees that are machine-made and huge aren't what a person looks for.
-                let skip = name == "node_modules" || name == ".git" || name == "target";
+                let skip = skipped(&name);
                 if !skip && entry.file_type().is_ok_and(|t| t.is_dir()) {
                     queue.push(path.clone());
                 }

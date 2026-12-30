@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-30
+
+A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Windows or on Linux; see "Check by hand".
+
+### Added
+
+- **Show as media folder** on a folder's menu: it opens as a grid of the pictures and videos in it and its subfolders, and the **Media** tag shows every marked folder's together (#110).
+- Video files show a frame and their length in the grid, where the webview can play them.
+
+### Changed
+
+- Drawn icons (Material Symbols, light) instead of emoji (#109).
+- The list's kinds read as words and recent dates as "Today" or "Yesterday"; rows highlight under the pointer.
+- An empty selection shows the folder's name and item count; gallery view selects the first item.
+- The search box says where it looks. **Copy address** is now **Copy path** and copies real paths.
+
+### Fixed
+
+- Grid view could show one file to a row when Burrow first opened in a general field.
+
+### Check by hand
+
+- Sidebar, list, grid and preview panel show drawn icons, no emoji, in light and dark. Your home folder has a house.
+- List view: kinds read like "PNG image", recent dates "Today" or "Yesterday", folder sizes "--".
+- With nothing picked, the preview panel names the folder and counts its items. Gallery view picks the first one.
+- Right-click a file, **Copy path**, paste it somewhere: it is the file's real path.
+- Right-click a folder of photos, **Show as media folder**: it opens as a grid with a heading per subfolder. Videos show a frame and length; some MKV files may show only an icon.
+- Change the view inside it and go back up: the ordinary folder keeps its own view.
+- Mark a second folder, click the **Media** tag: both folders' pictures and videos are listed.
+- **Stop showing as media folder**: the folder is ordinary again. On macOS, the tag appears and goes in Finder too.
+- A big media folder, for example on a disk or in a cloud folder: how long it takes to open, and whether scrolling stays smooth.
+- Open Burrow afresh in a general field and switch to grid: several files to a row.
+
 ## [0.1.3] - 2026-12-30
 
 A pre-release. It needs Croft 0.10.0 or later. It was not tried in Croft, on Windows or on Linux; see "Check by hand".
