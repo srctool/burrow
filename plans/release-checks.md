@@ -1,5 +1,14 @@
 # Checks by hand on the release build
 
+## v0.1.5
+
+- [ ] Start in a general field with home open, then click **Projects** under Disks: it opens, with no "outside this project".
+- [ ] Click **Macintosh HD**: it opens too. Then go back to home and to Projects.
+- [ ] Switch between home and another disk in grid view: pictures and video frames load in both.
+- [ ] Add a file from another app to the folder on screen, after switching disks once: it appears by itself.
+- [ ] Croft asks about each disk once, and not again when you switch back.
+- [ ] Quit and reopen Croft, then open a second disk again.
+
 ## v0.1.4
 
 - [ ] Sidebar, list, grid and preview panel show drawn icons, no emoji, in light and dark. Your home folder has a house.

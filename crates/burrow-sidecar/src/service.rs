@@ -297,6 +297,10 @@ impl Service {
         lock(&self.storage).is_some()
     }
 
+    pub fn storage(&self) -> Option<PathBuf> {
+        lock(&self.storage).clone()
+    }
+
     fn roots(&self) -> Roots {
         lock(&self.roots).clone().unwrap_or_default()
     }
@@ -614,7 +618,7 @@ impl Service {
                     .roots()
                     .all()
                     .iter()
-                    .map(|r| json!({ "uri": r.uri, "name": r.name }))
+                    .map(|r| json!({ "uri": r.uri, "name": r.name, "file": file_uri(&r.path) }))
                     .collect();
                 Ok(json!({ "roots": roots }))
             }

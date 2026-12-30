@@ -4,13 +4,19 @@
 /** The one way the view reaches Croft and Burrow's sidecar. */
 import { connectView } from "@srctool/sprout";
 
+import { Active } from "./active.js";
+
 type Listener = (params: unknown) => void;
+
+/** Croft's calls about one file that work only in the folder opened last. */
+const IN_FOLDER = ["fs.watch", "fs.streamUrl", "fs.imageUrl", "openers.open"];
 
 export class Host {
   readonly client = connectView();
   #changed = new Set<Listener>();
   #images = new Map<string, Promise<string | undefined>>();
   #pending = new Map<string, (url: string | undefined) => void>();
+  readonly active = new Active((method, params) => this.#send(method, params));
 
   constructor() {
     this.client.onNotification("fs.changed", (params) => {
@@ -23,6 +29,12 @@ export class Host {
   }
 
   request<T = unknown>(method: string, params?: unknown): Promise<T> {
+    if (!IN_FOLDER.includes(method)) return this.#send<T>(method, params);
+    const { uri } = params as { uri: string };
+    return this.active.use(uri, () => this.#send<T>(method, params));
+  }
+
+  #send<T>(method: string, params?: unknown): Promise<T> {
     return this.client.request(method as never, params as never) as Promise<T>;
   }
 
