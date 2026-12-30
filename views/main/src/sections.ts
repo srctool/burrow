@@ -39,6 +39,38 @@ export function sectionsOf(items: readonly Item[], top?: string): Section[] {
   return [...made.values()].sort(byPath);
 }
 
+export interface FolderNode {
+  uri: string;
+  name: string;
+  /** Files in this folder and below it. */
+  count: number;
+  children: FolderNode[];
+}
+
+/** The folders under `top` that hold a section, as a tree, in the sections' order. */
+export function folderTree(sections: readonly Section[], top: string): FolderNode[] {
+  const from = top.replace(/\/+$/, "");
+  const roots: FolderNode[] = [];
+  const known = new Map<string, FolderNode>();
+  for (const section of sections) {
+    if (!section.uri.startsWith(`${from}/`)) continue;
+    let siblings = roots;
+    let uri = from;
+    for (const part of section.uri.slice(from.length + 1).split("/")) {
+      uri = `${uri}/${part}`;
+      let node = known.get(uri);
+      if (!node) {
+        node = { uri, name: nameOf(uri), count: 0, children: [] };
+        known.set(uri, node);
+        siblings.push(node);
+      }
+      node.count += section.items.length;
+      siblings = node.children;
+    }
+  }
+  return roots;
+}
+
 export function gridRows(sections: readonly Section[], perRow: number): GridRow[] {
   return sections.flatMap((section) => {
     const rows: GridRow[] = [{ head: section }];

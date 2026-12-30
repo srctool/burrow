@@ -3,7 +3,7 @@
 
 //! The methods, synchronous and host-free so tests call them on temporary folders.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::archives::Archives;
-use crate::find::Find;
+use crate::find::{Find, TagSearch};
 use crate::jobs::Jobs;
 use crate::machine;
 pub use crate::machine::Machine;
@@ -119,6 +119,7 @@ pub struct Service {
     journal: Arc<Mutex<Journal>>,
     tags: Arc<Mutex<Store>>,
     find: Find,
+    tag_search: TagSearch,
     archives: Archives,
     /// What a test says this computer is; `None` asks the computer.
     machine: Mutex<Option<Machine>>,
@@ -161,7 +162,7 @@ struct TransferParams {
 
 #[derive(Deserialize)]
 struct MediaParams {
-    uri: Option<String>,
+    uri: String,
     #[serde(default)]
     hidden: bool,
 }
@@ -407,12 +408,21 @@ impl Service {
     fn tagged_items(&self, roots: &Roots, mut items: Vec<list::Item>) -> Vec<list::Item> {
         let mut store = lock(&self.tags);
         let mut new = false;
+        // Following a folder's links to check it is asked once per folder, not once per file.
+        let mut folders: HashMap<String, Option<PathBuf>> = HashMap::new();
         for item in &mut items {
-            let Ok(path) = roots.resolve_entry(&item.uri) else {
+            let Some((above, _)) = item.uri.rsplit_once('/') else {
                 continue;
             };
-            new |= store.seen(&path);
-            item.tags = store.of(&path);
+            let folder = folders
+                .entry(format!("{above}/"))
+                .or_insert_with_key(|uri| roots.resolve(uri).ok());
+            let Some(path) = folder.as_ref().map(|folder| folder.join(&item.name)) else {
+                continue;
+            };
+            let (changed, tags) = store.seen_tags(&path);
+            new |= changed;
+            item.tags = tags;
         }
         if new {
             save(&store, self.tag_file().as_deref());
@@ -425,6 +435,11 @@ impl Service {
         let done = change(&mut store);
         save(&store, self.tag_file().as_deref());
         done.map(|()| json!({ "tags": store.all() }))
+    }
+
+    /// Stands in for the system's own search for tagged files.
+    pub fn set_tag_finder(&self, finder: fn(&Path) -> Vec<PathBuf>) {
+        self.tag_search.set_finder(finder);
     }
 
     pub fn set_machine(&self, machine: Machine) {
@@ -534,7 +549,7 @@ impl Service {
             Some(place) if !everyday.contains(place) => vec![place.clone()],
             _ => everyday,
         };
-        self.find.refresh(walk, &self.tags, self.tag_file());
+        self.find.refresh(walk);
         // Asked before reading: a walk that ends in between must not pass for "all found".
         let indexing = self.find.busy();
         let (paths, capped) = self
@@ -568,46 +583,11 @@ impl Service {
             .is_some_and(|items| items[0].tags.iter().any(|t| t == MEDIA_TAG))
     }
 
-    /// The pictures and videos of one folder, or of everything marked as media.
+    /// The pictures and videos of one folder and of the folders in it.
     fn media(&self, p: MediaParams) -> Result<Value> {
         let roots = self.roots();
-        let asked = p.uri.as_deref().map(|uri| roots.resolve(uri)).transpose()?;
-        let marked = match asked {
-            Some(path) => vec![path],
-            None => {
-                let mut paths = lock(&self.tags).tagged(MEDIA_TAG);
-                paths.retain(|path| roots.uri_of(path).is_some());
-                paths
-            }
-        };
-        let mut items: Vec<list::Item> = Vec::new();
-        let mut seen = HashSet::new();
-        let mut capped = false;
-        for path in marked {
-            let found = if path.is_dir() {
-                match list::media(&roots, &path, p.hidden, MEDIA_MAX) {
-                    Ok((found, more)) => {
-                        capped |= more;
-                        found
-                    }
-                    // One marked folder that can't be read doesn't hide the others.
-                    Err(e) if p.uri.is_some() => return Err(e),
-                    Err(_) => continue,
-                }
-            } else {
-                list::item(&roots, &path)
-                    .filter(|item| list::is_media(&item.name))
-                    .into_iter()
-                    .collect()
-            };
-            items.extend(
-                found
-                    .into_iter()
-                    .filter(|item| seen.insert(item.uri.clone())),
-            );
-        }
-        capped |= items.len() > MEDIA_MAX;
-        items.truncate(MEDIA_MAX);
+        let path = roots.resolve(&p.uri)?;
+        let (items, capped) = list::media(&roots, &path, p.hidden, MEDIA_MAX)?;
         Ok(json!({ "items": self.tagged_items(&roots, items), "capped": capped }))
     }
 
@@ -789,10 +769,11 @@ impl Service {
             }
             "burrow.search" => self.search(params(args)?),
             "burrow.tags" => {
-                // The walk is what finds Finder's own tags on files not yet listed.
-                let walk = self.everyday(&self.roots());
-                self.find.refresh(walk, &self.tags, self.tag_file());
-                let indexing = self.find.busy();
+                // Finder's own tags on files not yet listed are asked of the system.
+                let folders = self.everyday(&self.roots());
+                self.tag_search
+                    .refresh(folders, &self.tags, self.tag_file());
+                let indexing = self.tag_search.busy();
                 let tags = lock(&self.tags).all();
                 Ok(json!({ "tags": tags, "indexing": indexing }))
             }
