@@ -23,6 +23,8 @@ import {
   shortDate,
   sortItems,
   stepped,
+  viewAmong,
+  viewsFor,
 } from "./model.js";
 
 const ROOT = "croft://local/p1/";
@@ -114,4 +116,14 @@ test("FR-37 recent dates read Today and Yesterday, older ones leave out the time
     new Date(older).toLocaleDateString(undefined, { dateStyle: "medium" }),
   );
   assert.equal(shortDate(0, now), "");
+});
+
+test("FR-38 a screen offers only the views that work on it", () => {
+  assert.deepEqual(viewsFor("folder"), ["list", "grid", "columns", "gallery"]);
+  assert.deepEqual(viewsFor("media"), ["grid", "gallery"]);
+  assert.deepEqual(viewsFor("tag"), ["grid", "gallery"]);
+  assert.deepEqual(viewsFor("mediaTag"), ["list", "grid"]);
+  assert.deepEqual(viewsFor("search"), ["list"]);
+  assert.equal(viewAmong("columns", viewsFor("media")), "grid");
+  assert.equal(viewAmong("gallery", viewsFor("media")), "gallery");
 });

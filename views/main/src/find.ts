@@ -6,8 +6,8 @@ import { type CSSResultGroup, css, html, nothing } from "lit";
 
 import { BurrowFiles, type Entry } from "./files.js";
 import { message } from "./host.js";
-import { type Item, isMedia, parentOf, sortItems, type ViewKind } from "./model.js";
-import { type GridRow, gridRows, type Section, sectionsOf } from "./sections.js";
+import { type Item, isMedia, parentOf, type Screen, sortItems } from "./model.js";
+import type { GridRow } from "./sections.js";
 
 interface Tag {
   name: string;
@@ -23,11 +23,9 @@ interface Found {
   items: Item[];
   busy: boolean;
   capped?: boolean;
-  /** The Media tag's files, by folder. */
-  sections?: Section[];
 }
 
-/** The tag that makes a folder a media folder; it shows what is inside them (FR-38). */
+/** The tag that makes a folder a media folder; the tag itself lists them (FR-38). */
 const MEDIA = "Media";
 
 /** Finder's colour numbers. */
@@ -203,21 +201,13 @@ export class BurrowFind extends BurrowFiles {
     this.#asked += 1;
     const asked = this.#asked;
     try {
-      if (name === MEDIA) {
-        const got = await this.host.call<{ items: Item[]; capped: boolean }>("burrow.media", {
-          hidden: this.showsHidden(),
-        });
-        if (asked !== this.#asked) return;
-        const sections = sectionsOf(sortItems(got.items, { key: "name", down: false }));
-        const items = sections.flatMap((s) => s.items);
-        this.found = { at, tag: name, items, sections, busy: false, capped: got.capped };
-        return;
-      }
       const got = await this.host.call<{ items: Item[] }>("burrow.tagged", { name });
       if (asked !== this.#asked) return;
       // Media first, the order they are drawn in, so the arrows follow the eye.
       const sorted = sortItems(got.items, { key: "name", down: false });
-      const items = [...sorted.filter(isMedia), ...sorted.filter((i) => !isMedia(i))];
+      // The Media tag lists what carries it, as a folder does.
+      const items =
+        name === MEDIA ? sorted : [...sorted.filter(isMedia), ...sorted.filter((i) => !isMedia(i))];
       this.found = { at, tag: name, items, busy: false };
     } catch (error) {
       this.say(message(error));
@@ -233,21 +223,29 @@ export class BurrowFind extends BurrowFiles {
     return this.found && uri === this.tab?.uri ? this.found.items : super.items(uri);
   }
 
-  /** The Media tag shows a gallery or a grid, whatever the folder behind it shows. */
-  protected override view(): ViewKind {
-    const view = super.view();
-    if (!this.found?.sections) return view;
-    return view === "gallery" ? view : "grid";
+  protected override screen(): Screen {
+    if (!this.found) return super.screen();
+    if (!this.found.tag) return "search";
+    return this.found.tag === MEDIA ? "mediaTag" : "tag";
   }
 
   protected override grouped(): GridRow[] | undefined {
-    if (!this.found) return super.grouped();
-    const sections = this.found.sections;
-    return sections && this.view() === "grid" ? gridRows(sections, this.perRow) : undefined;
+    return this.found ? undefined : super.grouped();
+  }
+
+  /** With nothing picked in a tag's files, the panel names the tag. */
+  protected override folderSummary(): { name: string; count: number } | undefined {
+    const found = this.found;
+    return found?.tag ? { name: found.tag, count: found.items.length } : super.folderSummary();
   }
 
   protected override capped(): boolean {
-    return this.found ? this.found.sections !== undefined && !!this.found.capped : super.capped();
+    return this.found ? false : super.capped();
+  }
+
+  /** A tag's files come from everywhere, so no place is the one on screen. */
+  protected override placed(): boolean {
+    return !this.found?.tag;
   }
 
   protected override tools(): unknown {
@@ -314,11 +312,7 @@ export class BurrowFind extends BurrowFiles {
     const found = this.found;
     if (!found) return super.body();
     const title = found.tag ? `Tagged “${found.tag}”` : `Names with “${this.query}”`;
-    const note = found.busy
-      ? "still looking…"
-      : found.capped && !found.sections
-        ? "not every folder was read"
-        : "";
+    const note = found.busy ? "still looking…" : found.capped ? "not every folder was read" : "";
     return html`<div class="found">
         <strong>${title} <span class="where">${note}</span></strong>
         <button @click=${() => this.close()}>Close</button>
@@ -331,7 +325,8 @@ export class BurrowFind extends BurrowFiles {
     if (!items.length) {
       return html`<p class="empty">${found.busy ? "Looking…" : "Nothing found"}</p>`;
     }
-    if (!found.tag) {
+    if (found.tag === MEDIA && this.view() === "grid") return this.gridView(items);
+    if (!found.tag || found.tag === MEDIA) {
       return html`<lit-virtualizer
         scroller
         role="listbox"
@@ -339,9 +334,6 @@ export class BurrowFind extends BurrowFiles {
         .items=${items}
         .renderItem=${(item: Item) => this.row(item)}
       ></lit-virtualizer>`;
-    }
-    if (found.sections) {
-      return this.view() === "gallery" ? this.galleryView(items) : this.gridView(items);
     }
     const media = items.filter(isMedia);
     const others = items.filter((i) => !isMedia(i));
@@ -367,8 +359,7 @@ export class BurrowFind extends BurrowFiles {
       (name) =>
         html`<span title=${name}>${this.dot(this.tags.find((t) => t.name === name)?.color ?? 0)}</span>`,
     );
-    // The Media tag's headings already say which folder a file is in.
-    if (!this.found || this.found.sections) return dots;
+    if (!this.found) return dots;
     const above = parentOf(item.uri, this.rootUris());
     const where = above ? decodeURI(above.replace(/^croft:\/\/[^/]+\/[^/]+\//, "")) : "";
     return html`${dots}<span class="where">${where}</span>`;

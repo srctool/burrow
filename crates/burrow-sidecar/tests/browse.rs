@@ -69,7 +69,7 @@ fn fr37_copy_path_gives_the_real_paths() {
 }
 
 #[test]
-fn fr38_a_marked_folder_says_so_and_the_tag_shows_every_marked_folders_media() {
+fn fr38_a_marked_folder_says_so_and_the_tag_lists_what_is_marked() {
     let dir = tempfile::tempdir().unwrap();
     for file in [
         "one/a.png",
@@ -97,7 +97,6 @@ fn fr38_a_marked_folder_says_so_and_the_tag_shows_every_marked_folders_media() {
     };
     assert_eq!(listed("croft://local/p1/one").get("media"), None);
 
-    // The same folder twice over (marked, and inside a marked one) is shown once.
     service
         .handle(
             "burrow.tag.set",
@@ -111,9 +110,8 @@ fn fr38_a_marked_folder_says_so_and_the_tag_shows_every_marked_folders_media() {
         .unwrap();
     assert_eq!(listed("croft://local/p1/one")["media"], true);
 
-    let names = |args: serde_json::Value| {
-        let got = service.handle("burrow.media", args).unwrap();
-        assert_eq!(got["capped"], false);
+    let names = |method: &str, args: serde_json::Value| {
+        let got = service.handle(method, args).unwrap();
         let mut names: Vec<String> = got["items"]
             .as_array()
             .unwrap()
@@ -124,10 +122,14 @@ fn fr38_a_marked_folder_says_so_and_the_tag_shows_every_marked_folders_media() {
         names
     };
     assert_eq!(
-        names(json!({ "uri": "croft://local/p1/one" })),
+        names("burrow.media", json!({ "uri": "croft://local/p1/one" })),
         ["a.png", "b.mp4"]
     );
-    assert_eq!(names(json!({})), ["a.png", "b.mp4", "d.jpg", "loose.gif"]);
+    // The tag itself names the folders and reads nothing inside them.
+    assert_eq!(
+        names("burrow.tagged", json!({ "name": "Media" })),
+        ["loose.gif", "one", "sub", "two"]
+    );
 }
 
 #[test]
@@ -333,4 +335,38 @@ fn fr17_ac6_an_archive_opens_like_a_folder_and_one_file_comes_out_alone() {
         .unwrap();
     assert_eq!(finished(&service, job), "done");
     assert!(dir.path().join("pack/docs/b.txt").exists());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn fr13_asking_for_tags_reads_what_the_system_finds_and_walks_nothing() {
+    use burrow_core::tags::finder;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    for (file, tag) in [("known.txt", "Found"), ("sub/other.txt", "Unasked")] {
+        std::fs::write(dir.path().join(file), "x").unwrap();
+        finder::write(&dir.path().join(file), &[(tag.into(), 0)]).unwrap();
+    }
+    let service = Service::default();
+    // Stands for Spotlight: it knows one of the two.
+    service.set_tag_finder(|folder| vec![folder.join("known.txt")]);
+    service.set_roots(Roots::new(vec![Root::new(
+        "croft://local/p1",
+        "p",
+        dir.path(),
+    )]));
+    let tags = loop {
+        let answer = service.handle("burrow.tags", json!({})).unwrap();
+        if answer["indexing"] == false {
+            break answer["tags"].clone();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let names: Vec<&str> = tags
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["Found"]);
 }

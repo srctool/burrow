@@ -8,7 +8,6 @@ import { message } from "./host.js";
 import { symbol } from "./icons.js";
 import { formatDate, formatSize, type Item } from "./model.js";
 import type { Place } from "./places-model.js";
-import { styles } from "./styles.js";
 
 interface Conflict {
   name: string;
@@ -55,7 +54,7 @@ const POLL = 250;
 
 export class BurrowFiles extends BurrowApp {
   static override styles: CSSResultGroup = [
-    styles,
+    BurrowApp.styles,
     css`
       .menu {
         position: fixed;

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The **Media** tag lists the folders that carry it, as a folder does, without reading what is in them. Opening one shows its pictures and videos with a tree of its subfolders and their counts.
+- Each screen offers only the views that work on it, and the sidebar no longer marks a place while a tag is on screen.
+
+### Fixed
+
+- Opening folders and disks is faster. Burrow no longer reads every file in every opened folder for tags when it starts; on macOS it asks Spotlight for the tagged ones.
+
 ## [0.1.5] - 2026-12-30
 
 ### Fixed

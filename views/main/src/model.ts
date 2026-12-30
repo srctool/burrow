@@ -21,6 +21,27 @@ export interface Item {
 export type ViewKind = "list" | "grid" | "columns" | "gallery";
 export const VIEWS: readonly ViewKind[] = ["list", "grid", "columns", "gallery"];
 
+/** What a screen shows, which settles the views that work on it. */
+export type Screen = "folder" | "media" | "tag" | "mediaTag" | "search";
+
+const SCREENS: Record<Screen, readonly ViewKind[]> = {
+  folder: VIEWS,
+  media: ["grid", "gallery"],
+  tag: ["grid", "gallery"],
+  mediaTag: ["list", "grid"],
+  search: ["list"],
+};
+
+export function viewsFor(screen: Screen): readonly ViewKind[] {
+  return SCREENS[screen];
+}
+
+/** The chosen view where the screen has it, else grid, else what it has. */
+export function viewAmong(chosen: ViewKind, offered: readonly ViewKind[]): ViewKind {
+  if (offered.includes(chosen)) return chosen;
+  return offered.includes("grid") ? "grid" : (offered[0] ?? "list");
+}
+
 export type SortKey = "name" | "size" | "kind" | "modified";
 
 export interface Sort {
