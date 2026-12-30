@@ -51,7 +51,7 @@ jobs:
   manifest:
     runs-on: ubuntu-latest
     env:
-      CROFT_TAG: v0.10.0 # moves with `api` in sprout.toml
+      CROFT_TAG: v0.11.0 # moves with `api` in sprout.toml
     steps:
       - uses: actions/checkout@v4
       # The manifest names the built view, so build it first.

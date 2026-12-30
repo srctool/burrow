@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Burrow asks for access to the whole computer, once, when you install it. Any folder or disk then opens with no question of its own. You can take it back in Croft's Settings › Permissions, and Burrow then asks about each folder again. It needs Croft 0.11.0 or later.
+
 - The **Media** tag lists the folders that carry it, as a folder does, without reading what is in them. Opening one shows its pictures and videos with a tree of its subfolders and their counts.
 - Each screen offers only the views that work on it, and the sidebar no longer marks a place while a tag is on screen.
 
