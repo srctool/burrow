@@ -4,7 +4,8 @@
 /**
  * Folders in a general field (Croft 0.10): there are no projects to browse, so Burrow opens
  * folders itself. Each becomes a hidden project of Burrow's. It starts in the home folder, or the one
- * set in Croft's Settings; the sidebar opens the rest. Croft asks about each once.
+ * set in Croft's Settings; the sidebar opens the rest. With the whole-computer
+ * permission, accepted at install, Croft asks about none of them; if it was taken back, about each once.
  */
 type Request = <T>(method: string, params?: unknown) => Promise<T>;
 

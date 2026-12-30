@@ -20,8 +20,16 @@ function host(answers: Record<string, unknown>) {
 
 test("FR-1 Burrow says it works in general fields as well as project fields", () => {
   const manifest = readFileSync("../../sprout.toml", "utf8");
-  assert.match(manifest, /^api = "\^0\.10"$/m);
+  assert.match(manifest, /^api = "\^0\.11"$/m);
   assert.match(manifest, /^\[field\]\nmodes = \["project", "general"\]$/m);
+});
+
+test("FR-32 every disk is accepted once, at install", () => {
+  const manifest = readFileSync("../../sprout.toml", "utf8");
+  // "project" stays: it is what is left when the user takes "computer" back in Settings.
+  assert.match(manifest, /read = \["project", "computer"\], write = \["project", "computer"\]/);
+  // The sidecar still reaches only the folders that were opened.
+  assert.match(manifest, /direct = \["project"\]/);
 });
 
 test("FR-1 a field is general only when Croft says so", async () => {

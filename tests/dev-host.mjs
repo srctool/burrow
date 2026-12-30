@@ -101,7 +101,7 @@ sidecar.stdout.on("data", (chunk) => {
   }
 });
 await request("initialize", {
-  apiVersion: "0.10.0",
+  apiVersion: "0.11.0",
   sprout: { id: "srctool.burrow", version: "0.1.0" },
   field: { id: "dev" },
   device: { id: "local" },
@@ -144,7 +144,7 @@ const SCRIPT = `
 const frame = document.querySelector("iframe");
 const post = (m) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...m }, "*");
 frame.addEventListener("load", () => post({ id: "init", method: "initialize", params: {
-  apiVersion: "0.10.0", sprout: { id: "srctool.burrow", version: "0.1.0" },
+  apiVersion: "0.11.0", sprout: { id: "srctool.burrow", version: "0.1.0" },
   field: { id: "dev" }, device: { id: "local" }, locale: "en", theme: ${JSON.stringify(THEME)} } }));
 addEventListener("message", async (event) => {
   const { id, method, params } = event.data ?? {};
