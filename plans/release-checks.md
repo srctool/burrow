@@ -1,5 +1,18 @@
 # Checks by hand on the release build
 
+## v0.1.4
+
+- [ ] Sidebar, list, grid and preview panel show drawn icons, no emoji, in light and dark. Your home folder has a house.
+- [ ] List view: kinds read like "PNG image", recent dates "Today" or "Yesterday", folder sizes "--".
+- [ ] With nothing picked, the preview panel names the folder and counts its items. Gallery view picks the first one.
+- [ ] Right-click a file, **Copy path**, paste it somewhere: it is the file's real path.
+- [ ] Right-click a folder of photos, **Show as media folder**: it opens as a grid with a heading per subfolder. Videos show a frame and length; some MKV files may show only an icon.
+- [ ] Change the view inside it and go back up: the ordinary folder keeps its own view.
+- [ ] Mark a second folder, click the **Media** tag: both folders' pictures and videos are listed.
+- [ ] **Stop showing as media folder**: the folder is ordinary again. On macOS, the tag appears and goes in Finder too.
+- [ ] A big media folder, for example on a disk or in a cloud folder: how long it takes to open, and whether scrolling stays smooth.
+- [ ] Open Burrow afresh in a general field and switch to grid: several files to a row.
+
 ## v0.1.3
 
 The 0.1.2 check that closes a folder with **×** no longer applies: a general field has no **×** beside folders.
