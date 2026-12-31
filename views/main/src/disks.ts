@@ -47,3 +47,38 @@ export function tabsOffDisk(session: Session, disk: string, to: string): Session
   );
   return { ...session, tabs };
 }
+
+/**
+ * Whether to ask for the places again, `since` milliseconds after the last time. Where the computer
+ * tells nothing it is often; where it does, now and then, for cloud folders and anything missed.
+ */
+export const lookAgain = (watched: boolean | undefined, since: number): boolean =>
+  !watched || since >= 30_000;
+
+/**
+ * Waits on the sidecar for word of a disk, for as long as the view lives: each asking is
+ * answered when one comes or goes, or after a while with nothing new.
+ */
+export async function followDisks(
+  sidecar: Call,
+  view: {
+    alive: () => boolean;
+    watched: (yes: boolean) => void;
+    changed: () => void;
+    pause: () => Promise<void>;
+  },
+): Promise<void> {
+  let since = 0;
+  while (view.alive()) {
+    try {
+      const got = await sidecar<{ watched: boolean; at: number }>("burrow.disks.wait", { since });
+      view.watched(got.watched);
+      if (!got.watched) return;
+      if (got.at !== since) view.changed();
+      since = got.at;
+    } catch {
+      view.watched(false);
+      await view.pause();
+    }
+  }
+}

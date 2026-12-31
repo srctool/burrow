@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isBundle, openImage, tabsOffDisk } from "./disks.js";
+import { followDisks, isBundle, lookAgain, openImage, tabsOffDisk } from "./disks.js";
 import { freshSession, newTab } from "./model.js";
 
 /** A sidecar that gives these answers in turn, then the last one again. */
@@ -70,4 +70,42 @@ test("FR-32 tabs inside an ejected disk go to another folder, without a way back
   assert.deepEqual(left.tabs[0]?.back, []);
   assert.equal(left.tabs[1]?.uri, "croft://local/home/x/");
   assert.deepEqual(left.tabs[1]?.back, []);
+});
+
+test("FR-32 where the computer tells of disks, the views look only now and then", () => {
+  assert.equal(lookAgain(undefined, 5_000), true);
+  assert.equal(lookAgain(false, 5_000), true);
+  assert.equal(lookAgain(true, 5_000), false);
+  assert.equal(lookAgain(true, 30_000), true);
+});
+
+test("FR-32 a change of disks is looked up, and the sidecar asked again", async () => {
+  const made = sidecar(
+    { watched: true, at: 0 },
+    { watched: true, at: 2 },
+    { watched: true, at: 2 },
+  );
+  let changes = 0;
+  let turns = 0;
+  await followDisks(made.call, {
+    alive: () => turns++ < 3,
+    watched: () => {},
+    changed: () => changes++,
+    pause: async () => {},
+  });
+  assert.equal(changes, 1);
+  assert.deepEqual(made.asked, [{ since: 0 }, { since: 0 }, { since: 2 }]);
+});
+
+test("FR-32 where the computer tells nothing, the sidecar is asked once", async () => {
+  const made = sidecar({ watched: false, at: 0 });
+  const said: boolean[] = [];
+  await followDisks(made.call, {
+    alive: () => true,
+    watched: (yes) => said.push(yes),
+    changed: () => {},
+    pause: async () => {},
+  });
+  assert.equal(made.asked.length, 1);
+  assert.deepEqual(said, [false]);
 });

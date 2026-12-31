@@ -3,7 +3,7 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
-import { isBundle, openImage, tabsOffDisk } from "./disks.js";
+import { followDisks, isBundle, lookAgain, openImage, tabsOffDisk } from "./disks.js";
 import { Home, isGeneral, openPlace, projectOf } from "./folders.js";
 import "./preview.js";
 import "./tabs.js";
@@ -131,6 +131,11 @@ export class BurrowApp extends LitElement {
   #typedAt = 0;
   /** Looks for disks that came or went. */
   #looking: ReturnType<typeof setInterval> | undefined;
+  /** Whether the computer tells of disks. */
+  #watched = false;
+  #following = false;
+  /** When the places were last asked for. */
+  #looked = 0;
   /** Counts disk images opened, so a newer one ends the wait for an older. */
   #opening = 0;
   /** A favourite being dragged, and whether it has moved far enough to be a drag. */
@@ -161,7 +166,8 @@ export class BurrowApp extends LitElement {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
     this.#looking = setInterval(() => {
-      if (this.general) void this.loadPlaces();
+      if (!this.general) return;
+      if (lookAgain(this.#watched, Date.now() - this.#looked)) void this.loadPlaces();
     }, 5000);
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
@@ -179,6 +185,7 @@ export class BurrowApp extends LitElement {
     try {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
+      if (this.general) this.followDisks();
       let roots = await this.loadRoots();
       await this.host.active.opening(async () => {
         if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
@@ -199,6 +206,18 @@ export class BurrowApp extends LitElement {
     }
   }
 
+  /** Shows a disk as it comes or goes. */
+  private followDisks(): void {
+    if (this.#following) return;
+    this.#following = true;
+    void followDisks((method, params) => this.host.call(method, params), {
+      alive: () => this.isConnected,
+      watched: (yes) => (this.#watched = yes),
+      changed: () => void this.loadPlaces(),
+      pause: () => new Promise((done) => setTimeout(done, 5000)),
+    });
+  }
+
   /** The opened folders, and in a general field the places around them. */
   private async loadRoots(): Promise<Root[]> {
     let { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
@@ -214,6 +233,7 @@ export class BurrowApp extends LitElement {
   }
 
   protected async loadPlaces(method = "burrow.places", params?: unknown): Promise<void> {
+    this.#looked = Date.now();
     try {
       const got = await this.host.call<Places>(method, params);
       // Unchanged places are left alone, so a drag or a menu isn't redrawn under the pointer.

@@ -6,6 +6,7 @@
 
 - Double-clicking a `.sparsebundle` on macOS opens it as a disk. If it is locked, macOS asks for the password in its own window; Burrow never sees it.
 - Disks in the side panel have an Eject button on macOS. If a program is using the disk, Burrow names it.
+- On macOS the side panel shows a disk coming or going at once, from the system's own notice.
 
 ## [0.1.6] - 2026-12-30
 

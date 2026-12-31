@@ -124,3 +124,28 @@ fn fr32_a_plain_folder_is_not_an_image_and_only_listed_disks_eject() {
     let refused = service.handle("burrow.eject", json!({ "file": file_uri(dir.path()) }));
     assert_eq!(refused.unwrap_err().code, "burrow-disk-eject-unknown");
 }
+
+#[test]
+fn fr32_macos_says_when_a_disk_comes_or_goes() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, rx) = channel();
+    assert!(burrow_sidecar::watch_disks(move || {
+        let _ = tx.send(());
+    }));
+    // The disks already there are told first.
+    while rx.recv_timeout(Duration::from_secs(3)).is_ok() {}
+
+    let image = Image::attached(dir.path(), "BurrowWatch");
+    rx.recv_timeout(Duration::from_secs(10)).expect("mounted");
+    while rx.recv_timeout(Duration::from_secs(3)).is_ok() {}
+
+    let service = service(dir.path(), &image.mount);
+    service
+        .handle("burrow.eject", json!({ "file": file_uri(&image.mount) }))
+        .unwrap();
+    rx.recv_timeout(Duration::from_secs(10)).expect("ejected");
+    burrow_sidecar::stop_watching();
+}
