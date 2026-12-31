@@ -22,6 +22,8 @@
     "src/sections.test.ts",
     "src/tabs-model.test.ts",
     "src/disks.ts",
-    "src/disks.test.ts"
+    "src/disks.test.ts",
+    "src/menu.ts",
+    "src/menu.test.ts"
   ]
 }

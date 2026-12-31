@@ -124,6 +124,8 @@ export const styles = css`
     min-width: 0;
     display: flex;
     flex-direction: column;
+    /* Room to right-click the folder itself when it is full. */
+    padding-bottom: 24px;
   }
   lit-virtualizer {
     flex: 1;

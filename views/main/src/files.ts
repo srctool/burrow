@@ -3,9 +3,9 @@
 
 /** File work: the right-click menu, its keys, the jobs that run, and undo. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-import { BurrowApp } from "./app.js";
+import { BurrowApp, OS } from "./app.js";
 import { message } from "./host.js";
-import { symbol } from "./icons.js";
+import { type Entry, forSelection, historyKey, inSections, keyLabel } from "./menu.js";
 import { formatDate, formatSize, type Item, nameOf } from "./model.js";
 import type { Place } from "./places-model.js";
 import { trashQuestion } from "./sections.js";
@@ -34,14 +34,11 @@ interface Report {
   jobs: Job[];
   canUndo: boolean;
   canRedo: boolean;
+  undoName?: string | null;
+  redoName?: string | null;
 }
 
-export interface Entry {
-  label: string;
-  keys?: string;
-  off?: boolean;
-  run: () => unknown;
-}
+export type { Entry };
 
 export interface Ask {
   title: string;
@@ -69,6 +66,11 @@ export class BurrowFiles extends BurrowApp {
         border: 1px solid var(--camo-color-outline-variant, GrayText);
         border-radius: 8px;
         box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+      }
+      .menu hr {
+        border: 0;
+        border-top: 1px solid var(--camo-color-outline-variant, GrayText);
+        margin: 4px 6px;
       }
       .menu button {
         display: flex;
@@ -126,7 +128,7 @@ export class BurrowFiles extends BurrowApp {
     clip: { state: true },
   };
 
-  declare private menuAt: { x: number; y: number; entries: Entry[] } | undefined;
+  declare private menuAt: { x: number; y: number; entries: (Entry | null)[] } | undefined;
   declare protected asking: Ask | undefined;
   declare private report: Report;
   declare protected clip: { uris: string[]; cut: boolean } | undefined;
@@ -262,30 +264,66 @@ export class BurrowFiles extends BurrowApp {
   /** The menu's entries for one item; later features add theirs. */
   protected entries(item: Item): Entry[] {
     const folder = item.kind === "folder";
+    const count = this.targets().length;
+    const several = `${count} items`;
     return [
-      { label: "Open", keys: "Enter", run: () => this.on(item).open() },
-      { label: "Cut", keys: "⌘X", run: () => this.copy(true) },
-      { label: "Copy", keys: "⌘C", run: () => this.copy(false) },
+      {
+        label: "Open",
+        many: `Open ${several}`,
+        keys: "Enter",
+        section: 1,
+        run: () => (count > 1 ? this.openChosen() : this.on(item).open()),
+      },
+      { label: "Cut", many: `Cut ${several}`, keys: "⌘X", section: 2, run: () => this.copy(true) },
+      {
+        label: "Copy",
+        many: `Copy ${several}`,
+        keys: "⌘C",
+        section: 2,
+        run: () => this.copy(false),
+      },
       ...(folder
-        ? [{ label: "Paste into folder", off: !this.clip, run: () => this.paste(item.uri) }]
+        ? [
+            {
+              label: "Paste into folder",
+              off: !this.clip,
+              section: 2,
+              run: () => this.paste(item.uri),
+            },
+          ]
         : []),
-      { label: "Duplicate", run: () => this.duplicate() },
-      { label: "Rename…", keys: "F2", run: () => this.rename(item) },
-      { label: "Copy path", run: () => this.copyPath() },
+      { label: "Duplicate", many: `Duplicate ${several}`, section: 2, run: () => this.duplicate() },
+      { label: "Copy path", many: `Copy ${count} paths`, section: 2, run: () => this.copyPath() },
+      { label: "Rename…", keys: "F2", section: 3, run: () => this.rename(item) },
       ...(folder && this.general && !item.inside
         ? [
             {
               label: "Pin to sidebar",
+              section: 3,
               run: () => void this.loadPlaces("burrow.places.pin", { uri: item.uri }),
             },
           ]
         : []),
-      { label: "Move to Trash", keys: "⌘⌫", run: () => this.trash() },
+      {
+        label: "Move to Trash",
+        many: `Move ${several} to Trash`,
+        keys: "⌘⌫",
+        section: 4,
+        run: () => this.trash(),
+      },
     ];
   }
 
+  /** Files open in their apps; folders open in new tabs. */
+  private openChosen(): void {
+    for (const item of this.targets()) {
+      if (item.kind === "file") this.open(item);
+      else this.addTab(item.uri);
+    }
+  }
+
   private showMenu(x: number, y: number, entries: Entry[]): void {
-    this.menuAt = { x, y, entries };
+    this.menuAt = { x, y, entries: inSections(entries) };
     void this.updateComplete.then(() => {
       const menu = this.renderRoot.querySelector<HTMLElement>(".menu");
       if (!menu) return;
@@ -334,7 +372,7 @@ export class BurrowFiles extends BurrowApp {
   }
 
   protected override menu(item: Item, x: number, y: number): void {
-    this.showMenu(x, y, this.entries(item));
+    this.showMenu(x, y, forSelection(this.entries(item), this.targets().length));
   }
 
   protected override background(event: MouseEvent): void {
@@ -344,11 +382,29 @@ export class BurrowFiles extends BurrowApp {
 
   /** The menu's entries for the folder itself. */
   protected folderEntries(): Entry[] {
+    const { undoName, redoName, canUndo, canRedo } = this.report;
     return [
-      { label: "New folder", keys: "⇧⌘N", run: () => this.newFolder() },
-      { label: "Paste", keys: "⌘V", off: !this.clip, run: () => this.paste() },
-      { label: "Undo", keys: "⌘Z", off: !this.report.canUndo, run: () => this.act("burrow.undo") },
-      { label: "Redo", keys: "⇧⌘Z", off: !this.report.canRedo, run: () => this.act("burrow.redo") },
+      { label: "New folder", keys: "⇧⌘N", section: 1, run: () => this.newFolder() },
+      { label: "Paste", keys: "⌘V", off: !this.clip, section: 1, run: () => this.paste() },
+      {
+        label: undoName ? `Undo ${undoName}` : "Undo",
+        keys: "⌘Z",
+        off: !canUndo,
+        section: 2,
+        run: () => this.act("burrow.undo"),
+      },
+      {
+        label: redoName ? `Redo ${redoName}` : "Redo",
+        keys: "⇧⌘Z",
+        off: !canRedo,
+        section: 2,
+        run: () => this.act("burrow.redo"),
+      },
+      {
+        label: this.session?.hidden ? "Hide hidden files" : "Show hidden files",
+        section: 3,
+        run: () => this.toggleHidden(),
+      },
     ];
   }
 
@@ -371,7 +427,8 @@ export class BurrowFiles extends BurrowApp {
       if (key === "c") return done(this.copy(false));
       if (key === "x") return done(this.copy(true));
       if (key === "v") return done(this.paste());
-      if (key === "z") return done(this.act(event.shiftKey ? "burrow.redo" : "burrow.undo"));
+      const history = historyKey(event, OS);
+      if (history) return done(this.act(`burrow.${history}`));
       if (key === "n" && event.shiftKey) return done(this.newFolder());
     }
     if (key === "delete" || (mod && key === "backspace")) {
@@ -382,36 +439,13 @@ export class BurrowFiles extends BurrowApp {
     return super.onKey(event);
   }
 
-  protected override tools(): unknown {
-    return html`<button
-        class="tool"
-        aria-label="Undo"
-        title="Undo (⌘/Ctrl+Z)"
-        ?disabled=${!this.report.canUndo}
-        @click=${() => this.act("burrow.undo")}
-      >
-        ${symbol("undo")}
-      </button>
-      <button
-        class="tool"
-        aria-label="Redo"
-        title="Redo (⇧⌘/Ctrl+Z)"
-        ?disabled=${!this.report.canRedo}
-        @click=${() => this.act("burrow.redo")}
-      >
-        ${symbol("redo")}
-      </button>
-      <button class="tool wide" title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>
-        ${symbol("newFolder")} New folder
-      </button>`;
-  }
-
   private menuView() {
     const menu = this.menuAt;
     if (!menu) return nothing;
     return html`<div class="menu" role="menu" style="left:${menu.x}px;top:${menu.y}px">
-      ${menu.entries.map(
-        (entry) => html`<button
+      ${menu.entries.map((entry) => {
+        if (!entry) return html`<hr role="separator" />`;
+        return html`<button
           role="menuitem"
           ?disabled=${entry.off}
           @click=${() => {
@@ -419,9 +453,9 @@ export class BurrowFiles extends BurrowApp {
             entry.run();
           }}
         >
-          <span>${entry.label}</span><kbd>${entry.keys ?? ""}</kbd>
-        </button>`,
-      )}
+          <span>${entry.label}</span><kbd>${entry.keys ? keyLabel(entry.keys, OS) : ""}</kbd>
+        </button>`;
+      })}
     </div>`;
   }
 

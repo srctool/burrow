@@ -118,6 +118,39 @@ impl Step {
     }
 }
 
+/// Names an action from its steps. A step waiting to be redone is the reverse of what redo
+/// does: redo trashes what is there, and brings back what was trashed.
+fn name(steps: &[Step], redo: bool) -> String {
+    let (mut moved, mut added, mut trashed) = (Vec::new(), Vec::new(), Vec::new());
+    let mut renamed = true;
+    for step in steps {
+        match step {
+            Step::Moved { from, to } => {
+                renamed &= from.parent() == to.parent();
+                moved.push(if redo { to } else { from });
+            }
+            Step::Created { path, .. } if redo => trashed.push(path),
+            Step::Created { path, .. } => added.push(path),
+            Step::Trashed(item) if redo => added.push(&item.original),
+            Step::Trashed(item) => trashed.push(&item.original),
+        }
+    }
+    let (verb, paths) = if !moved.is_empty() {
+        (if renamed { "rename of" } else { "move of" }, moved)
+    } else if !added.is_empty() {
+        ("adding", added)
+    } else {
+        ("Move to Trash of", trashed)
+    };
+    match paths.as_slice() {
+        [one] => {
+            let file = one.file_name().unwrap_or_default().to_string_lossy();
+            format!("{verb} {file}")
+        }
+        _ => format!("{verb} {} items", paths.len()),
+    }
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Journal {
     undo: Vec<Vec<Step>>,
@@ -128,6 +161,14 @@ pub struct Journal {
 }
 
 impl Journal {
+    /// The actions undo and redo would act on, as the menu says them ("move of 3 items").
+    pub fn names(&self) -> (Option<String>, Option<String>) {
+        (
+            self.undo.last().map(|steps| name(steps, false)),
+            self.redo.last().map(|steps| name(steps, true)),
+        )
+    }
+
     /// A finished action, newest last. Anything undone before it can't be redone now.
     pub fn record(&mut self, steps: Vec<Step>) {
         if steps.is_empty() {

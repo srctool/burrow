@@ -796,9 +796,13 @@ impl Service {
             }
             "burrow.jobs" => {
                 let mut report = self.jobs.report();
-                let (undo, redo) = lock(&self.journal).can();
+                let journal = lock(&self.journal);
+                let (undo, redo) = journal.can();
                 report["canUndo"] = undo.into();
                 report["canRedo"] = redo.into();
+                let (undo, redo) = journal.names();
+                report["undoName"] = undo.into();
+                report["redoName"] = redo.into();
                 Ok(report)
             }
             "burrow.job.pause" => {
