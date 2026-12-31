@@ -10,6 +10,7 @@ import chevronRight from "@material-symbols/svg-300/outlined/chevron_right.svg?r
 import glyphCloud from "@material-symbols/svg-300/outlined/cloud.svg?raw";
 import newFolder from "@material-symbols/svg-300/outlined/create_new_folder.svg?raw";
 import glyphDocument from "@material-symbols/svg-300/outlined/description.svg?raw";
+import eject from "@material-symbols/svg-300/outlined/eject.svg?raw";
 import glyphFolder from "@material-symbols/svg-300/outlined/folder.svg?raw";
 import glyphZip from "@material-symbols/svg-300/outlined/folder_zip.svg?raw";
 import grid from "@material-symbols/svg-300/outlined/grid_view.svg?raw";
@@ -45,6 +46,7 @@ const ICONS = {
   arrowForward,
   arrowUp,
   chevronRight,
+  eject,
   expandMore,
   columns,
   gallery,

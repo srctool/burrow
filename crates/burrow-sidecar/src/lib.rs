@@ -5,6 +5,7 @@
 //! folders are open, then runs the method on a blocking thread.
 
 mod archives;
+mod disks;
 mod find;
 mod host;
 mod jobs;

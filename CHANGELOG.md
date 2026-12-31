@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Double-clicking a `.sparsebundle` on macOS opens it as a disk. If it is locked, macOS asks for the password in its own window; Burrow never sees it.
+- Disks in the side panel have an Eject button on macOS. If a program is using the disk, Burrow names it.
+
 ## [0.1.6] - 2026-12-30
 
 A pre-release. It needs Croft 0.11.0 or later. It was tried in the development host only, not in Croft, on Windows or on Linux; see "Check by hand".
