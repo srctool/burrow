@@ -50,6 +50,7 @@ import {
 } from "./model.js";
 import { currentPlace, otherRoots, type Place, type Places, pathBase } from "./places-model.js";
 import {
+  above,
   folderTree,
   type GridRow,
   gridRows,
@@ -320,6 +321,15 @@ export class BurrowApp extends LitElement {
     this.openFolders = open;
   }
 
+  /** The menu of a folder in the media tree; later features fill it. */
+  protected folderMenu(_uri: string, _x: number, _y: number): void {}
+
+  /** Chooses the folder above one that is going. */
+  protected leaveFolder(uri: string): void {
+    this.atFolder = above(uri, this.tab?.uri ?? "");
+    this.selection = NOTHING;
+  }
+
   /** A media folder's pictures beside the tree of the folders they are in. */
   private mediaBody(uri: string, shown: unknown): unknown {
     const { sections, items } = this.sectioned();
@@ -332,6 +342,7 @@ export class BurrowApp extends LitElement {
         at: this.atFolder,
         toggle: (folder) => this.toggleFolder(folder),
         choose: (folder) => this.jump(folder),
+        menu: (folder, x, y) => this.folderMenu(folder, x, y),
       })}
       <div class="shown">${shown}</div>
     </div>`;

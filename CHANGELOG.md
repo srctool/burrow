@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- In a media folder's tree, right-click a folder to move it to the Trash. Burrow first says where it is and how many files it holds, shown or not.
+
 ## [0.1.6] - 2026-12-30
 
 A pre-release. It needs Croft 0.11.0 or later. It was tried in the development host only, not in Croft, on Windows or on Linux; see "Check by hand".

@@ -38,6 +38,7 @@ pub const METHODS: &[&str] = &[
     "burrow.list",
     "burrow.media",
     "burrow.info",
+    "burrow.count",
     "burrow.paths",
     "burrow.read",
     "burrow.session.get",
@@ -666,6 +667,11 @@ impl Service {
                     .map(|uri| Ok(roots.resolve(uri)?.to_string_lossy().into_owned()))
                     .collect::<Result<Vec<_>>>()?;
                 Ok(json!({ "paths": paths }))
+            }
+            "burrow.count" => {
+                let p: UriParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                Ok(json!({ "files": list::count_files(&path), "path": path.to_string_lossy() }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;
