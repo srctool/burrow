@@ -47,12 +47,14 @@ part = "browse"
 title = "Show/Hide Preview Panel"
 
 [[contributes.menus]]
+part = "browse"
 menu = "sprout"
 command = "srctool.burrow.hidden.toggle"
 group = "show"
 order = 1
 
 [[contributes.menus]]
+part = "browse"
 menu = "sprout"
 command = "srctool.burrow.panel.toggle"
 group = "show"
