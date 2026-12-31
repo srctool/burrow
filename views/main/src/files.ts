@@ -296,6 +296,10 @@ export class BurrowFiles extends BurrowApp {
   }
 
   protected override placeMenu(place: Place, x: number, y: number): void {
+    if (place.eject) {
+      this.showMenu(x, y, [{ label: "Eject", run: () => void this.ejectDisk(place) }]);
+      return;
+    }
     const list = this.sidebarPlaces?.favourites ?? [];
     const at = list.findIndex((p) => p.file === place.file);
     const move = (to: number) => this.loadPlaces("burrow.places.move", { file: place.file, to });

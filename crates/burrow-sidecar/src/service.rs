@@ -35,6 +35,8 @@ pub const METHODS: &[&str] = &[
     "burrow.places.pin",
     "burrow.places.unpin",
     "burrow.places.move",
+    "burrow.image",
+    "burrow.eject",
     "burrow.list",
     "burrow.media",
     "burrow.info",
@@ -71,6 +73,19 @@ const SESSION_MAX: usize = 256 * 1024;
 const MEDIA_TAG: &str = "Media";
 /// More pictures and videos than this are not shown.
 const MEDIA_MAX: usize = 10_000;
+
+#[derive(Deserialize)]
+struct ImageParams {
+    uri: String,
+    /// Mounts it, when it isn't yet.
+    #[serde(default)]
+    open: bool,
+}
+
+#[derive(Deserialize)]
+struct EjectParams {
+    file: String,
+}
 
 #[derive(Deserialize)]
 struct HomeParams {
@@ -492,10 +507,16 @@ impl Service {
         let cloud = machine.home.as_deref().map_or_else(Vec::new, |home| {
             places::cloud(os, home, machine.one_drive.as_deref())
         });
+        let mut disks = entries(machine.disks.clone());
+        for (entry, place) in disks.iter_mut().zip(&machine.disks) {
+            if crate::disks::ejectable(&place.path) {
+                entry["eject"] = true.into();
+            }
+        }
         json!({
             "favourites": entries(kept.list(&standard)),
             "cloud": entries(cloud),
-            "disks": entries(machine.disks.clone()),
+            "disks": disks,
         })
     }
 
@@ -633,6 +654,28 @@ impl Service {
                         kept.shift(standard, path, p.to);
                     }
                 })
+            }
+            "burrow.image" => {
+                let p: ImageParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                crate::disks::image(&path, p.open)
+            }
+            "burrow.eject" => {
+                let p: EjectParams = params(args)?;
+                let disks = self.machine().disks;
+                let disk = disks
+                    .iter()
+                    .find(|disk| file_uri(&disk.path) == p.file)
+                    .filter(|disk| crate::disks::ejectable(&disk.path))
+                    .ok_or_else(|| {
+                        Error::new(
+                            Kind::Invalid,
+                            "burrow-disk-eject-unknown",
+                            "That isn't a disk that can be ejected.",
+                        )
+                    })?;
+                crate::disks::eject(&disk.path)?;
+                Ok(self.places())
             }
             "burrow.home" => {
                 let p: HomeParams = params(args)?;
