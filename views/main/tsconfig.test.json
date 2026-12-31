@@ -24,6 +24,8 @@
     "src/disks.ts",
     "src/disks.test.ts",
     "src/menu.ts",
-    "src/menu.test.ts"
+    "src/menu.test.ts",
+    "src/columns.ts",
+    "src/columns.test.ts"
   ]
 }
