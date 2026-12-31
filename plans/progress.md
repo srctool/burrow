@@ -46,3 +46,4 @@
 - List columns (FR-10) resize and fit; preview panel hidden by default (NFR-3). Tried on made-up files in the dev host, not in Croft, Windows or Linux.
 - Search anywhere (FR-30): double Shift, names from the saved index, places, tags, commands, typed paths. Tried on made-up files in a project field in the dev host, not in Croft, a general field, Windows or Linux.
 - Compress (BR-2): ZIP beside the items as a job, through bale-core. Tried on made-up files and opened with unzip; not in Croft, Windows or Linux.
+- Tags "Opens as" (FR-38): per tag, kept in Burrow's store. The old Media name is carried over once, tried on a made-up store only, not on real tags.

@@ -99,13 +99,19 @@ fn fr38_a_marked_folder_says_so_and_the_tag_lists_what_is_marked() {
 
     service
         .handle(
+            "burrow.tag.create",
+            json!({ "name": "Holiday", "opens": "media" }),
+        )
+        .unwrap();
+    service
+        .handle(
             "burrow.tag.set",
             json!({ "uris": [
                 "croft://local/p1/one",
                 "croft://local/p1/one/sub",
                 "croft://local/p1/two",
                 "croft://local/p1/loose.gif",
-            ], "add": ["Media"], "remove": [] }),
+            ], "add": ["Holiday"], "remove": [] }),
         )
         .unwrap();
     assert_eq!(listed("croft://local/p1/one")["media"], true);
@@ -127,9 +133,17 @@ fn fr38_a_marked_folder_says_so_and_the_tag_lists_what_is_marked() {
     );
     // The tag itself names the folders and reads nothing inside them.
     assert_eq!(
-        names("burrow.tagged", json!({ "name": "Media" })),
+        names("burrow.tagged", json!({ "name": "Holiday" })),
         ["loose.gif", "one", "sub", "two"]
     );
+    // Set back to a normal folder, it is one again.
+    service
+        .handle(
+            "burrow.tag.edit",
+            json!({ "name": "Holiday", "opens": "folder" }),
+        )
+        .unwrap();
+    assert_eq!(listed("croft://local/p1/one").get("media"), None);
 }
 
 #[test]

@@ -14,6 +14,8 @@ interface Tag {
   name: string;
   color: number;
   count: number;
+  /** How a folder carrying it is shown. */
+  opens: "folder" | "media";
 }
 
 /** What is shown in place of the folder: search results, or the files with one tag. */
@@ -25,9 +27,6 @@ interface Found {
   busy: boolean;
   capped?: boolean;
 }
-
-/** The tag that makes a folder a media folder; the tag itself lists them (FR-38). */
-const MEDIA = "Media";
 
 /** Finder's colour numbers. */
 const COLORS = [
@@ -206,13 +205,18 @@ export class BurrowFind extends BurrowFiles {
       if (asked !== this.#asked) return;
       // Media first, the order they are drawn in, so the arrows follow the eye.
       const sorted = sortItems(got.items, { key: "name", down: false });
-      // The Media tag lists what carries it, as a folder does.
-      const items =
-        name === MEDIA ? sorted : [...sorted.filter(isMedia), ...sorted.filter((i) => !isMedia(i))];
+      // A tag that opens as pictures lists what carries it, as a folder does.
+      const items = this.opensAsMedia(name)
+        ? sorted
+        : [...sorted.filter(isMedia), ...sorted.filter((i) => !isMedia(i))];
       this.found = { at, tag: name, items, busy: false };
     } catch (error) {
       this.say(message(error));
     }
+  }
+
+  private opensAsMedia(name: string): boolean {
+    return this.tags.find((t) => t.name === name)?.opens === "media";
   }
 
   private async reload(): Promise<void> {
@@ -227,7 +231,7 @@ export class BurrowFind extends BurrowFiles {
   protected override screen(): Screen {
     if (!this.found) return super.screen();
     if (!this.found.tag) return "search";
-    return this.found.tag === MEDIA ? "mediaTag" : "tag";
+    return this.opensAsMedia(this.found.tag) ? "mediaTag" : "tag";
   }
 
   protected override grouped(): GridRow[] | undefined {
@@ -326,8 +330,9 @@ export class BurrowFind extends BurrowFiles {
     if (!items.length) {
       return html`<p class="empty">${found.busy ? "Looking…" : "Nothing found"}</p>`;
     }
-    if (found.tag === MEDIA && this.view() === "grid") return this.gridView(items);
-    if (!found.tag || found.tag === MEDIA) {
+    const pictures = found.tag !== undefined && this.opensAsMedia(found.tag);
+    if (pictures && this.view() === "grid") return this.gridView(items);
+    if (!found.tag || pictures) {
       return html`<lit-virtualizer
         scroller
         role="listbox"
@@ -394,7 +399,6 @@ export class BurrowFind extends BurrowFiles {
         section: 3,
         run: () => (this.tagging = this.targets()),
       },
-      ...(item.kind === "folder" && !item.inside ? [this.mediaEntry(item)] : []),
       ...(this.found && above
         ? [
             {
@@ -410,31 +414,22 @@ export class BurrowFind extends BurrowFiles {
     ];
   }
 
-  private mediaEntry(item: Item): Entry {
-    const marked = item.tags?.includes(MEDIA) === true;
-    const chosen = this.targets();
-    const folders = chosen.every((i) => i.kind === "folder" && !i.inside);
-    const several = `${chosen.length} folders as media folders`;
-    const uris = chosen.length > 1 ? chosen.map((i) => i.uri) : [item.uri];
-    return {
-      label: marked ? "Stop showing as media folder" : "Show as media folder",
-      many: folders ? (marked ? `Stop showing ${several}` : `Show ${several}`) : undefined,
-      section: 3,
-      run: () =>
-        void this.act("burrow.tag.set", {
-          uris,
-          add: marked ? [] : [MEDIA],
-          remove: marked ? [MEDIA] : [],
-        }),
-    };
-  }
-
   private colorChoice(chosen: number) {
     return html`<select name="color" aria-label="Color">
       ${COLORS.map(
         ([name], at) => html`<option value=${at} ?selected=${at === chosen}>${name}</option>`,
       )}
     </select>`;
+  }
+
+  private opensChoice(chosen: Tag["opens"]) {
+    return html`<label>
+      Opens as
+      <select name="opens">
+        <option value="folder" ?selected=${chosen === "folder"}>Normal folder</option>
+        <option value="media" ?selected=${chosen === "media"}>Pictures and videos</option>
+      </select>
+    </label>`;
   }
 
   private taggingView() {
@@ -459,9 +454,10 @@ export class BurrowFind extends BurrowFiles {
           }
           const name = (form.elements.namedItem("name") as HTMLInputElement).value.trim();
           const color = Number((form.elements.namedItem("color") as HTMLSelectElement).value);
+          const opens = (form.elements.namedItem("opens") as HTMLSelectElement).value;
           close();
           if (name) {
-            await this.act("burrow.tag.create", { name, color });
+            await this.act("burrow.tag.create", { name, color, opens });
             add.push(name);
           }
           await this.act("burrow.tag.set", { uris: items.map((i) => i.uri), add, remove });
@@ -483,6 +479,7 @@ export class BurrowFind extends BurrowFiles {
         </div>
         <input name="name" placeholder="New tag" aria-label="New tag" autocomplete="off" />
         ${this.colorChoice(0)}
+        ${this.opensChoice("folder")}
         <div class="buttons">
           <button type="button" @click=${close}>Cancel</button>
           <button type="submit">OK</button>
@@ -510,12 +507,14 @@ export class BurrowFind extends BurrowFiles {
           const form = e.target as HTMLFormElement;
           const newName = (form.elements.namedItem("name") as HTMLInputElement).value.trim();
           const color = Number((form.elements.namedItem("color") as HTMLSelectElement).value);
-          if (newName) void edit({ newName, color });
+          const opens = (form.elements.namedItem("opens") as HTMLSelectElement).value;
+          if (newName) void edit({ newName, color, opens });
         }}
       >
         <strong>Change tag</strong>
         <input name="name" aria-label="Name" .value=${tag.name} autocomplete="off" />
         ${this.colorChoice(tag.color)}
+        ${this.opensChoice(tag.opens)}
         <div class="buttons">
           <button type="button" @click=${() => edit({ delete: true })}>Delete tag</button>
           <button type="button" @click=${close}>Cancel</button>
