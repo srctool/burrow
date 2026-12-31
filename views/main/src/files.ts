@@ -237,7 +237,7 @@ export class BurrowFiles extends BurrowApp {
     };
   }
 
-  private newFolder(into = this.tab?.uri): void {
+  protected newFolder(into = this.tab?.uri): void {
     if (!into) return;
     this.asking = {
       title: "New folder",

@@ -60,6 +60,18 @@ command = "srctool.burrow.panel.toggle"
 group = "show"
 order = 2
 
+[[contributes.commands]]
+id = "srctool.burrow.search.open"
+part = "browse"
+title = "Search Everywhere…"
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "srctool.burrow.search.open"
+group = "go"
+order = 1
+
 [[contributes.settings]]
 part = "browse"
 kind = "path"

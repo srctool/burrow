@@ -26,6 +26,8 @@
     "src/menu.ts",
     "src/menu.test.ts",
     "src/columns.ts",
-    "src/columns.test.ts"
+    "src/columns.test.ts",
+    "src/anywhere-model.ts",
+    "src/anywhere-model.test.ts"
   ]
 }

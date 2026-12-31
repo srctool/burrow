@@ -113,7 +113,7 @@ export class BurrowApp extends LitElement {
     failed: { state: true },
   };
 
-  declare private roots: Root[] | undefined;
+  declare protected roots: Root[] | undefined;
   /** A general field: Burrow opens and closes folders itself. */
   declare protected general: boolean;
   declare protected sidebarPlaces: Places | undefined;
@@ -226,7 +226,7 @@ export class BurrowApp extends LitElement {
   }
 
   /** The opened folders, and in a general field the places around them. */
-  private async loadRoots(): Promise<Root[]> {
+  protected async loadRoots(): Promise<Root[]> {
     let { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
     if (this.general) {
       await this.loadPlaces();
@@ -251,7 +251,7 @@ export class BurrowApp extends LitElement {
   }
 
   /** Shows a place, asking Croft for it the first time. */
-  private async visit(place: Place, inNewTab = false): Promise<void> {
+  protected async visit(place: Place, inNewTab = false): Promise<void> {
     try {
       let uri = place.uri;
       if (!uri) {
@@ -315,7 +315,7 @@ export class BurrowApp extends LitElement {
     return viewAmong(chosen, viewsFor(this.screen()));
   }
 
-  private setView(view: ViewKind): void {
+  protected setView(view: ViewKind): void {
     const tab = this.tab;
     if (!viewsFor(this.screen()).includes(view)) return;
     if (tab) this.change(this.inMedia() ? { ...tab, mediaView: view } : { ...tab, view });
@@ -778,7 +778,7 @@ export class BurrowApp extends LitElement {
   }
 
   /** An entry of the Burrow menu, which Croft sends by its command. */
-  private command(id: string): void {
+  protected command(id: string): void {
     if (id === "srctool.burrow.hidden.toggle") this.toggleHidden();
     const session = this.session;
     if (id === "srctool.burrow.panel.toggle" && session) {

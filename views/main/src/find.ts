@@ -102,7 +102,7 @@ export class BurrowFind extends BurrowFiles {
 
   declare private query: string;
   declare private found: Found | undefined;
-  declare private tags: Tag[];
+  declare protected tags: Tag[];
   /** The items whose tags are being chosen. */
   declare private tagging: Item[] | undefined;
   declare private editing: Tag | undefined;
@@ -194,7 +194,7 @@ export class BurrowFind extends BurrowFiles {
     }
   }
 
-  private async showTag(name: string): Promise<void> {
+  protected async showTag(name: string): Promise<void> {
     const at = this.tab?.uri;
     if (!at) return;
     clearTimeout(this.#again);
