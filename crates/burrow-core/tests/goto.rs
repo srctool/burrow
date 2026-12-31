@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 
+// The paths read here are written the Unix way.
+#![cfg(unix)]
+
 use std::path::{Path, PathBuf};
 
 use burrow_core::goto::typed_path;
 
-#[cfg(unix)]
 #[test]
 fn br_4_a_typed_or_pasted_path_is_read() {
     let home = Path::new("/home/me");
