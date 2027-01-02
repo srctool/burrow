@@ -4,6 +4,7 @@
 
 ### Added
 
+- Compress in the right-click menu puts the selected files and folders into a ZIP beside them. It never overwrites, and undo moves it to the Trash.
 - Search anywhere: press Shift twice (or ⇧⌘G on macOS, Ctrl+L elsewhere) to find files, places, tags and Burrow's commands, or paste a path to go there.
 - List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
 - The preview panel starts hidden, once also for people who had it shown by the old default.

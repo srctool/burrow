@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
 use burrow_core::archive;
+use burrow_core::compress::compress;
 use burrow_core::goto;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
@@ -50,6 +51,7 @@ pub const METHODS: &[&str] = &[
     "burrow.copy",
     "burrow.move",
     "burrow.trash",
+    "burrow.compress",
     "burrow.rename",
     "burrow.newFolder",
     "burrow.jobs",
@@ -802,6 +804,23 @@ impl Service {
             }
             "burrow.copy" => self.transfer(Transfer::Copy, params(args)?),
             "burrow.move" => self.transfer(Transfer::Move, params(args)?),
+            "burrow.compress" => {
+                let p: TrashParams = params(args)?;
+                let sources = changeable(&self.roots(), &p.uris)?;
+                if sources.windows(2).any(|w| w[0].parent() != w[1].parent()) {
+                    return Err(Error::new(
+                        Kind::Invalid,
+                        "burrow-files-compress-apart",
+                        "Only items of one folder go into one ZIP.",
+                    ));
+                }
+                let id = self.jobs.start(
+                    title("Compressing", &sources),
+                    move |control, steps| compress(&sources, control, steps),
+                    self.recorder(),
+                );
+                Ok(json!({ "job": id }))
+            }
             "burrow.trash" => {
                 let p: TrashParams = params(args)?;
                 let sources = changeable(&self.roots(), &p.uris)?;

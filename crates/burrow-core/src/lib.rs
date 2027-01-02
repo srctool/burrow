@@ -4,6 +4,7 @@
 //! Burrow's file work, free of the plugin API so it can be tested on temporary folders.
 
 pub mod archive;
+pub mod compress;
 pub mod disks;
 mod error;
 pub mod goto;

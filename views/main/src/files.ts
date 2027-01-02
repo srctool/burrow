@@ -295,6 +295,12 @@ export class BurrowFiles extends BurrowApp {
       { label: "Duplicate", many: `Duplicate ${several}`, section: 2, run: () => this.duplicate() },
       { label: "Copy path", many: `Copy ${count} paths`, section: 2, run: () => this.copyPath() },
       { label: "Rename…", keys: "F2", section: 3, run: () => this.rename(item) },
+      {
+        label: "Compress",
+        many: this.together() ? `Compress ${several}` : undefined,
+        section: 3,
+        run: () => this.compress(),
+      },
       ...(folder && this.general && !item.inside
         ? [
             {
@@ -312,6 +318,17 @@ export class BurrowFiles extends BurrowApp {
         run: () => this.trash(),
       },
     ];
+  }
+
+  /** Whether everything selected is in one folder, as one ZIP needs. */
+  private together(): boolean {
+    const above = this.targets().map((i) => i.uri.replace(/\/?[^/]+\/?$/, ""));
+    return new Set(above).size < 2;
+  }
+
+  private async compress(): Promise<void> {
+    const uris = this.targets().map((i) => i.uri);
+    if (uris.length) await this.act("burrow.compress", { uris });
   }
 
   /** Files open in their apps; folders open in new tabs. */
