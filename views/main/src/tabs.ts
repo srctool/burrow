@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 /**
  * Burrow's tabs, drawn as Croft draws its project tabs: rounded tops, the active one flowing
  * into the toolbar, `▾` on it, and what doesn't fit moved into that menu.
  */
-import { css, html, LitElement, nothing, type PropertyValues } from "lit";
+import { keyLabel, osOf } from "./menu.js";
 
 import { fitTabs, matchTabs, type TabEntry, tabAt } from "./tabs-model.js";
 
@@ -333,7 +334,7 @@ export class BurrowTabs extends LitElement {
         type="button"
         class="add"
         aria-label="New tab"
-        title="New tab (⌘/Ctrl+T)"
+        title="New tab (${keyLabel("⌘T", osOf(navigator.platform))})"
         @click=${() => this.emit("tab-new")}
       >
         ＋

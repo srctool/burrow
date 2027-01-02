@@ -18,6 +18,8 @@ export interface Tree {
   at: string | undefined;
   toggle: (uri: string) => void;
   choose: (uri: string | undefined) => void;
+  /** The menu of a folder below the media folder; the folder itself has none. */
+  menu: (uri: string, x: number, y: number) => void;
 }
 
 export function folderTreeView(tree: Tree): TemplateResult {
@@ -26,6 +28,12 @@ export function folderTreeView(tree: Tree): TemplateResult {
     style="padding-left:${depth * 12 + 4}px"
     title=${name}
     aria-current=${tree.at === uri ? "true" : "false"}
+    data-folder=${uri ?? nothing}
+    @contextmenu=${(e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (uri) tree.menu(uri, e.clientX, e.clientY);
+    }}
     @click=${() => tree.choose(uri)}
   >
     <span class="name">${symbol("folder")} ${name}</span><span class="count">${count}</span>

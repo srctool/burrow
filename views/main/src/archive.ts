@@ -73,17 +73,40 @@ export class BurrowArchive extends BurrowFind {
   protected override entries(item: Item): Entry[] {
     if (item.inside) {
       return [
-        ...(item.kind === "folder" ? [{ label: "Open", run: () => this.open(item) }] : []),
-        { label: "Copy", keys: "⌘C", run: () => this.copy(false) },
-        { label: "Extract", run: () => this.extractChosen() },
+        ...(item.kind === "folder"
+          ? [{ label: "Open", section: 1, run: () => this.open(item) }]
+          : []),
+        {
+          label: "Copy",
+          many: `Copy ${this.targets().length} items`,
+          keys: "⌘C",
+          section: 2,
+          run: () => this.copy(false),
+        },
+        {
+          label: "Extract",
+          many: `Extract ${this.targets().length} items`,
+          section: 2,
+          run: () => this.extractChosen(),
+        },
       ];
     }
     const entries = super.entries(item);
     if (item.kind !== "archive") return entries;
+    const chosen = this.targets();
     return [
       ...entries.slice(0, 1),
-      { label: "Open with other app", run: () => this.openOutside(item) },
-      { label: "Extract here", run: () => this.extractAll(item.uri) },
+      { label: "Open with other app", section: 1, run: () => this.openOutside(item) },
+      {
+        label: "Extract here",
+        many: chosen.every((i) => i.kind === "archive")
+          ? `Extract ${chosen.length} archives here`
+          : undefined,
+        section: 1,
+        run: () => {
+          for (const archive of chosen.length > 1 ? chosen : [item]) this.extractAll(archive.uri);
+        },
+      },
       ...entries.slice(1),
     ];
   }
@@ -92,9 +115,10 @@ export class BurrowArchive extends BurrowFind {
     const uri = this.tab?.uri;
     if (!uri || !this.inside()) return super.folderEntries();
     return [
-      { label: "Extract all", run: () => this.extractAll(uri) },
+      { label: "Extract all", section: 1, run: () => this.extractAll(uri) },
       {
         label: "Enter password…",
+        section: 1,
         run: () => this.unlock(uri, () => this.refresh()),
       },
     ];

@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- Each tag has an "Opens as" setting: a normal folder, or pictures and videos. The built-in Media tag and "Show as media folder" are gone; a Media tag you already use stays and keeps opening as pictures.
+- Compress in the right-click menu puts the selected files and folders into a ZIP beside them. It never overwrites, and undo moves it to the Trash.
+- Search anywhere: press Shift twice (or ⇧⌘G on macOS, Ctrl+L elsewhere) to find files, places, tags and Burrow's commands, or paste a path to go there.
+- List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
+- The preview panel starts hidden, once also for people who had it shown by the old default.
+- The right-click menu acts on everything selected and says how many ("Move 5 items to Trash"); entries for one item, like Rename, are left out with several. It is split into sections.
+- The menu names what Undo and Redo would do. Redo is Ctrl+Y on Windows, and menus and tooltips show each system's keys.
+- Burrow menu: Show/Hide Hidden Files and Show/Hide Preview Panel. Hidden files are also in the right-click menu on empty space.
+- The toolbar no longer has Undo, Redo, New folder, hidden files or Up; their menu entries and keys stay. The path bar separates folders with ">".
+- In a media folder's tree, right-click a folder to move it to the Trash. Burrow first says where it is and how many files it holds, shown or not.
+- Double-clicking a `.sparsebundle` on macOS opens it as a disk. If it is locked, macOS asks for the password in its own window; Burrow never sees it.
+- Disks in the side panel have an Eject button on macOS. If a program is using the disk, Burrow names it.
+- On macOS the side panel shows a disk coming or going at once, from the system's own notice.
+
 ### Fixed
 
 - In the gallery, a click on the large picture or beside the thumbnails no longer jumps to the first one.
