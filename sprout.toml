@@ -34,6 +34,32 @@ title = "Burrow"
 entry = "views/main/dist/index.html"
 
 # Where a general field starts; empty means the home folder.
+# The Burrow menu (Croft's App Menu). Croft 0.11.0 can't show a check mark for a sprout's
+# entry, so these say "Show/Hide".
+[[contributes.commands]]
+id = "srctool.burrow.hidden.toggle"
+part = "browse"
+title = "Show/Hide Hidden Files"
+
+[[contributes.commands]]
+id = "srctool.burrow.panel.toggle"
+part = "browse"
+title = "Show/Hide Preview Panel"
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "srctool.burrow.hidden.toggle"
+group = "show"
+order = 1
+
+[[contributes.menus]]
+part = "browse"
+menu = "sprout"
+command = "srctool.burrow.panel.toggle"
+group = "show"
+order = 2
+
 [[contributes.settings]]
 part = "browse"
 kind = "path"

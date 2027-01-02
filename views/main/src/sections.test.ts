@@ -4,7 +4,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { freshSession, type Item, restore, viewOf } from "./model.js";
-import { folderTree, formatLength, gridRows, rowStep, sectionsOf } from "./sections.js";
+import {
+  above,
+  folderTree,
+  formatLength,
+  gridRows,
+  rowStep,
+  sectionsOf,
+  trashQuestion,
+} from "./sections.js";
 
 const ROOT = "file:///p/";
 const item = (path: string): Item => ({
@@ -89,4 +97,17 @@ test("FR-38 the folder tree nests every subfolder and counts what is under it", 
     ["b", 1, [["c", 1, []]]],
   ]);
   assert.equal(tree[0]?.children[0]?.uri, "file:///p/a/deep");
+});
+
+test("FR-38 asking about a folder says where it is and how much is in it", () => {
+  const ask = trashQuestion("trip", "/p/trip", 6);
+  assert.equal(ask.title, "Move “trip” to the Trash?");
+  assert.equal(ask.note, "/p/trip\n6 files in all, including any not shown here.");
+  assert.equal(ask.submit, "Move to Trash");
+  assert.match(trashQuestion("t", "/t", 1).note, /\n1 file in all/);
+});
+
+test("FR-38 after a folder goes, the one above is chosen; none stands for the top", () => {
+  assert.equal(above("file:///p/trip/raw", "file:///p/"), "file:///p/trip");
+  assert.equal(above("file:///p/trip", "file:///p/"), undefined);
 });

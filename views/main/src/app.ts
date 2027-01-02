@@ -15,6 +15,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { folderTreeStyles, folderTreeView } from "./folder-tree.js";
 import { Host, message } from "./host.js";
 import { type Glyph, symbol } from "./icons.js";
+import { keyLabel, osOf } from "./menu.js";
 import {
   clampPanel,
   clampSidebar,
@@ -51,6 +52,7 @@ import {
 } from "./model.js";
 import { currentPlace, otherRoots, type Place, type Places, pathBase } from "./places-model.js";
 import {
+  above,
   folderTree,
   type GridRow,
   gridRows,
@@ -61,6 +63,8 @@ import {
 import { styles } from "./styles.js";
 import { tabAt } from "./tabs-model.js";
 import { icon } from "./thumb.js";
+
+export const OS = osOf(navigator.platform);
 
 interface Root {
   uri: string;
@@ -111,7 +115,7 @@ export class BurrowApp extends LitElement {
   /** A general field: Burrow opens and closes folders itself. */
   declare protected general: boolean;
   declare protected sidebarPlaces: Places | undefined;
-  declare private session: Session | undefined;
+  declare protected session: Session | undefined;
   declare private listings: Map<string, Listing>;
   /** The pictures and videos under each media folder on show. */
   declare private trees: Map<string, Tree>;
@@ -169,6 +173,7 @@ export class BurrowApp extends LitElement {
       if (!this.general) return;
       if (lookAgain(this.#watched, Date.now() - this.#looked)) void this.loadPlaces();
     }, 5000);
+    this.host.onCommand((id) => this.command(id));
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
   }
@@ -343,6 +348,15 @@ export class BurrowApp extends LitElement {
     this.openFolders = open;
   }
 
+  /** The menu of a folder in the media tree; later features fill it. */
+  protected folderMenu(_uri: string, _x: number, _y: number): void {}
+
+  /** Chooses the folder above one that is going. */
+  protected leaveFolder(uri: string): void {
+    this.atFolder = above(uri, this.tab?.uri ?? "");
+    this.selection = NOTHING;
+  }
+
   /** A media folder's pictures beside the tree of the folders they are in. */
   private mediaBody(uri: string, shown: unknown): unknown {
     const { sections, items } = this.sectioned();
@@ -355,6 +369,7 @@ export class BurrowApp extends LitElement {
         at: this.atFolder,
         toggle: (folder) => this.toggleFolder(folder),
         choose: (folder) => this.jump(folder),
+        menu: (folder, x, y) => this.folderMenu(folder, x, y),
       })}
       <div class="shown">${shown}</div>
     </div>`;
@@ -503,7 +518,7 @@ export class BurrowApp extends LitElement {
     this.keep({ ...this.session, active: index });
   }
 
-  private addTab(uri = this.tab?.uri): void {
+  protected addTab(uri = this.tab?.uri): void {
     if (!this.session || !uri) return;
     this.selection = NOTHING;
     const tabs = [...this.session.tabs, newTab(uri, this.tab?.view)];
@@ -753,21 +768,36 @@ export class BurrowApp extends LitElement {
     ></burrow-tabs>`;
   }
 
+  protected toggleHidden(): void {
+    const session = this.session;
+    if (!session) return;
+    this.keep({ ...session, hidden: !session.hidden });
+    this.refresh();
+  }
+
+  /** An entry of the Burrow menu, which Croft sends by its command. */
+  private command(id: string): void {
+    if (id === "srctool.burrow.hidden.toggle") this.toggleHidden();
+    const session = this.session;
+    if (id === "srctool.burrow.panel.toggle" && session) {
+      this.keep({ ...session, panel: !session.panel });
+    }
+  }
+
   protected toolBar() {
     const tab = this.tab;
     const session = this.session;
     if (!tab || !session) return nothing;
     const root = this.rootFor(tab.uri);
     return html`<div class="bar tools" role="toolbar">
-      <button class="tool" aria-label="Back" title="Back (⌘/Ctrl+[)" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>${symbol("arrowBack")}</button>
-      <button class="tool" aria-label="Forward" title="Forward (⌘/Ctrl+])" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>${symbol("arrowForward")}</button>
-      <button class="tool" aria-label="Up" title="Up one folder (⌘/Ctrl+↑)" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>${symbol("arrowUp")}</button>
+      <button class="tool" aria-label="Back" title="Back (${keyLabel("⌘[", OS)})" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>${symbol("arrowBack")}</button>
+      <button class="tool" aria-label="Forward" title="Forward (${keyLabel("⌘]", OS)})" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>${symbol("arrowForward")}</button>
       <span class="crumbs">
         ${
           root
             ? this.pathOf(tab.uri).map(
                 (c, i) =>
-                  html`${i ? html`<span>/</span>` : nothing}<button
+                  html`${i ? html`<span aria-hidden="true">&gt;</span>` : nothing}<button
                       @click=${() => this.navigate(c.uri)}
                     >${c.name}</button>`,
               )
@@ -779,7 +809,7 @@ export class BurrowApp extends LitElement {
         (view) => html`<button
           class="tool"
           aria-label="${view} view"
-          title="${view[0]?.toUpperCase()}${view.slice(1)} view (⌘/Ctrl+${VIEWS.indexOf(view) + 1})"
+          title="${view[0]?.toUpperCase()}${view.slice(1)} view (${keyLabel(`⌘${VIEWS.indexOf(view) + 1}`, OS)})"
           aria-pressed=${this.view() === view}
           @click=${() => this.setView(view)}
         >
@@ -788,20 +818,8 @@ export class BurrowApp extends LitElement {
       )}
       <button
         class="tool"
-        aria-label="Show hidden files"
-        aria-pressed=${session.hidden}
-        title="Show hidden files"
-        @click=${() => {
-          this.keep({ ...session, hidden: !session.hidden });
-          this.refresh();
-        }}
-      >
-        ${symbol("hidden")}
-      </button>
-      <button
-        class="tool"
         aria-label="Preview panel"
-        title="Preview panel (⌘/Ctrl+I)"
+        title="Preview panel (${keyLabel("⌘I", OS)})"
         aria-pressed=${session.panel}
         @click=${() => this.keep({ ...session, panel: !session.panel })}
       >

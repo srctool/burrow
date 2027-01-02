@@ -40,6 +40,7 @@ pub const METHODS: &[&str] = &[
     "burrow.list",
     "burrow.media",
     "burrow.info",
+    "burrow.count",
     "burrow.paths",
     "burrow.read",
     "burrow.session.get",
@@ -710,6 +711,11 @@ impl Service {
                     .collect::<Result<Vec<_>>>()?;
                 Ok(json!({ "paths": paths }))
             }
+            "burrow.count" => {
+                let p: UriParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                Ok(json!({ "files": list::count_files(&path), "path": path.to_string_lossy() }))
+            }
             "burrow.info" => {
                 let p: UriParams = params(args)?;
                 let roots = self.roots();
@@ -790,9 +796,13 @@ impl Service {
             }
             "burrow.jobs" => {
                 let mut report = self.jobs.report();
-                let (undo, redo) = lock(&self.journal).can();
+                let journal = lock(&self.journal);
+                let (undo, redo) = journal.can();
                 report["canUndo"] = undo.into();
                 report["canRedo"] = redo.into();
+                let (undo, redo) = journal.names();
+                report["undoName"] = undo.into();
+                report["redoName"] = redo.into();
                 Ok(report)
             }
             "burrow.job.pause" => {

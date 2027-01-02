@@ -3,9 +3,10 @@
 
 /** Finding things: name search across the opened folders, and tags. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-
+import { OS } from "./app.js";
 import { BurrowFiles, type Entry } from "./files.js";
 import { message } from "./host.js";
+import { keyLabel } from "./menu.js";
 import { type Item, isMedia, parentOf, type Screen, sortItems } from "./model.js";
 import type { GridRow } from "./sections.js";
 
@@ -253,8 +254,8 @@ export class BurrowFind extends BurrowFiles {
         class="search"
         type="search"
         placeholder=${`Search ${this.placeName()}`.trim()}
-        aria-label="Search (⌘/Ctrl+F)"
-        title="Search by name (⌘/Ctrl+F)"
+        aria-label="Search (${keyLabel("⌘F", OS)})"
+        title="Search by name (${keyLabel("⌘F", OS)})"
         .value=${this.query}
         @input=${(e: Event) => this.type((e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => {
@@ -387,12 +388,18 @@ export class BurrowFind extends BurrowFiles {
     const above = parentOf(item.uri, this.rootUris());
     return [
       ...super.entries(item),
-      { label: "Tags…", run: () => (this.tagging = this.targets()) },
+      {
+        label: "Tags…",
+        many: `Tags for ${this.targets().length} items…`,
+        section: 3,
+        run: () => (this.tagging = this.targets()),
+      },
       ...(item.kind === "folder" && !item.inside ? [this.mediaEntry(item)] : []),
       ...(this.found && above
         ? [
             {
               label: "Show in folder",
+              section: 3,
               run: () => {
                 this.navigate(above);
                 this.choose(item.uri);
@@ -405,11 +412,17 @@ export class BurrowFind extends BurrowFiles {
 
   private mediaEntry(item: Item): Entry {
     const marked = item.tags?.includes(MEDIA) === true;
+    const chosen = this.targets();
+    const folders = chosen.every((i) => i.kind === "folder" && !i.inside);
+    const several = `${chosen.length} folders as media folders`;
+    const uris = chosen.length > 1 ? chosen.map((i) => i.uri) : [item.uri];
     return {
       label: marked ? "Stop showing as media folder" : "Show as media folder",
+      many: folders ? (marked ? `Stop showing ${several}` : `Show ${several}`) : undefined,
+      section: 3,
       run: () =>
         void this.act("burrow.tag.set", {
-          uris: [item.uri],
+          uris,
           add: marked ? [] : [MEDIA],
           remove: marked ? [MEDIA] : [],
         }),

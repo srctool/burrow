@@ -102,3 +102,18 @@ export function formatLength(seconds: number): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
+
+/** What is asked before a folder of the tree goes: it may hold more than its pictures. */
+export function trashQuestion(name: string, path: string, files: number) {
+  return {
+    title: `Move “${name}” to the Trash?`,
+    note: `${path}\n${files} ${files === 1 ? "file" : "files"} in all, including any not shown here.`,
+    submit: "Move to Trash",
+  };
+}
+
+/** The tree's folder above `uri`, or `undefined` when that is `top` itself. */
+export function above(uri: string, top: string): string | undefined {
+  const up = uri.slice(0, uri.lastIndexOf("/"));
+  return up === top.replace(/\/+$/, "") ? undefined : up;
+}

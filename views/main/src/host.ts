@@ -43,6 +43,11 @@ export class Host {
     return this.request<T>("sidecar.call", { method, params });
   }
 
+  /** Runs what was chosen in the app menu. */
+  onCommand(run: (id: string) => void): void {
+    this.client.onNotification("commands.execute", (params) => run((params as { id: string }).id));
+  }
+
   onTheme(apply: (tokens: Record<string, string>) => void): void {
     this.client.ready.then((init) => apply(init.theme ?? {}));
     this.client.onNotification("events.event", (params) => {

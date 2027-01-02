@@ -3,11 +3,12 @@
 
 /** File work: the right-click menu, its keys, the jobs that run, and undo. */
 import { type CSSResultGroup, css, html, nothing } from "lit";
-import { BurrowApp } from "./app.js";
+import { BurrowApp, OS } from "./app.js";
 import { message } from "./host.js";
-import { symbol } from "./icons.js";
-import { formatDate, formatSize, type Item } from "./model.js";
+import { type Entry, forSelection, historyKey, inSections, keyLabel } from "./menu.js";
+import { formatDate, formatSize, type Item, nameOf } from "./model.js";
 import type { Place } from "./places-model.js";
+import { trashQuestion } from "./sections.js";
 
 interface Conflict {
   name: string;
@@ -33,20 +34,20 @@ interface Report {
   jobs: Job[];
   canUndo: boolean;
   canRedo: boolean;
+  undoName?: string | null;
+  redoName?: string | null;
 }
 
-export interface Entry {
-  label: string;
-  keys?: string;
-  off?: boolean;
-  run: () => unknown;
-}
+export type { Entry };
 
 export interface Ask {
   title: string;
   value: string;
   /** A password: hidden as it is typed. */
   secret?: boolean;
+  /** A yes-or-no question: these words take the place of the input. */
+  note?: string;
+  submit?: string;
   run: (value: string) => Promise<unknown>;
 }
 
@@ -65,6 +66,11 @@ export class BurrowFiles extends BurrowApp {
         border: 1px solid var(--camo-color-outline-variant, GrayText);
         border-radius: 8px;
         box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+      }
+      .menu hr {
+        border: 0;
+        border-top: 1px solid var(--camo-color-outline-variant, GrayText);
+        margin: 4px 6px;
       }
       .menu button {
         display: flex;
@@ -102,6 +108,10 @@ export class BurrowFiles extends BurrowApp {
       .sheet.ask {
         width: min(420px, 90vw);
       }
+      .sheet.ask .note {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+      }
       .sheet.ask .buttons {
         display: flex;
         justify-content: flex-end;
@@ -118,7 +128,7 @@ export class BurrowFiles extends BurrowApp {
     clip: { state: true },
   };
 
-  declare private menuAt: { x: number; y: number; entries: Entry[] } | undefined;
+  declare private menuAt: { x: number; y: number; entries: (Entry | null)[] } | undefined;
   declare protected asking: Ask | undefined;
   declare private report: Report;
   declare protected clip: { uris: string[]; cut: boolean } | undefined;
@@ -254,30 +264,66 @@ export class BurrowFiles extends BurrowApp {
   /** The menu's entries for one item; later features add theirs. */
   protected entries(item: Item): Entry[] {
     const folder = item.kind === "folder";
+    const count = this.targets().length;
+    const several = `${count} items`;
     return [
-      { label: "Open", keys: "Enter", run: () => this.on(item).open() },
-      { label: "Cut", keys: "⌘X", run: () => this.copy(true) },
-      { label: "Copy", keys: "⌘C", run: () => this.copy(false) },
+      {
+        label: "Open",
+        many: `Open ${several}`,
+        keys: "Enter",
+        section: 1,
+        run: () => (count > 1 ? this.openChosen() : this.on(item).open()),
+      },
+      { label: "Cut", many: `Cut ${several}`, keys: "⌘X", section: 2, run: () => this.copy(true) },
+      {
+        label: "Copy",
+        many: `Copy ${several}`,
+        keys: "⌘C",
+        section: 2,
+        run: () => this.copy(false),
+      },
       ...(folder
-        ? [{ label: "Paste into folder", off: !this.clip, run: () => this.paste(item.uri) }]
+        ? [
+            {
+              label: "Paste into folder",
+              off: !this.clip,
+              section: 2,
+              run: () => this.paste(item.uri),
+            },
+          ]
         : []),
-      { label: "Duplicate", run: () => this.duplicate() },
-      { label: "Rename…", keys: "F2", run: () => this.rename(item) },
-      { label: "Copy path", run: () => this.copyPath() },
+      { label: "Duplicate", many: `Duplicate ${several}`, section: 2, run: () => this.duplicate() },
+      { label: "Copy path", many: `Copy ${count} paths`, section: 2, run: () => this.copyPath() },
+      { label: "Rename…", keys: "F2", section: 3, run: () => this.rename(item) },
       ...(folder && this.general && !item.inside
         ? [
             {
               label: "Pin to sidebar",
+              section: 3,
               run: () => void this.loadPlaces("burrow.places.pin", { uri: item.uri }),
             },
           ]
         : []),
-      { label: "Move to Trash", keys: "⌘⌫", run: () => this.trash() },
+      {
+        label: "Move to Trash",
+        many: `Move ${several} to Trash`,
+        keys: "⌘⌫",
+        section: 4,
+        run: () => this.trash(),
+      },
     ];
   }
 
+  /** Files open in their apps; folders open in new tabs. */
+  private openChosen(): void {
+    for (const item of this.targets()) {
+      if (item.kind === "file") this.open(item);
+      else this.addTab(item.uri);
+    }
+  }
+
   private showMenu(x: number, y: number, entries: Entry[]): void {
-    this.menuAt = { x, y, entries };
+    this.menuAt = { x, y, entries: inSections(entries) };
     void this.updateComplete.then(() => {
       const menu = this.renderRoot.querySelector<HTMLElement>(".menu");
       if (!menu) return;
@@ -305,8 +351,28 @@ export class BurrowFiles extends BurrowApp {
     ]);
   }
 
+  protected override folderMenu(uri: string, x: number, y: number): void {
+    this.showMenu(x, y, [{ label: "Move to Trash", keys: "⌘⌫", run: () => this.trashFolder(uri) }]);
+  }
+
+  /** Asks first: the tree shows pictures, and the folder may hold more. */
+  private async trashFolder(uri: string): Promise<void> {
+    try {
+      const got = await this.host.call<{ files: number; path: string }>("burrow.count", { uri });
+      this.asking = {
+        ...trashQuestion(decodeURIComponent(nameOf(uri)), got.path, got.files),
+        value: "",
+        run: async () => {
+          if (await this.act("burrow.trash", { uris: [uri] })) this.leaveFolder(uri);
+        },
+      };
+    } catch (error) {
+      this.say(message(error));
+    }
+  }
+
   protected override menu(item: Item, x: number, y: number): void {
-    this.showMenu(x, y, this.entries(item));
+    this.showMenu(x, y, forSelection(this.entries(item), this.targets().length));
   }
 
   protected override background(event: MouseEvent): void {
@@ -316,11 +382,29 @@ export class BurrowFiles extends BurrowApp {
 
   /** The menu's entries for the folder itself. */
   protected folderEntries(): Entry[] {
+    const { undoName, redoName, canUndo, canRedo } = this.report;
     return [
-      { label: "New folder", keys: "⇧⌘N", run: () => this.newFolder() },
-      { label: "Paste", keys: "⌘V", off: !this.clip, run: () => this.paste() },
-      { label: "Undo", keys: "⌘Z", off: !this.report.canUndo, run: () => this.act("burrow.undo") },
-      { label: "Redo", keys: "⇧⌘Z", off: !this.report.canRedo, run: () => this.act("burrow.redo") },
+      { label: "New folder", keys: "⇧⌘N", section: 1, run: () => this.newFolder() },
+      { label: "Paste", keys: "⌘V", off: !this.clip, section: 1, run: () => this.paste() },
+      {
+        label: undoName ? `Undo ${undoName}` : "Undo",
+        keys: "⌘Z",
+        off: !canUndo,
+        section: 2,
+        run: () => this.act("burrow.undo"),
+      },
+      {
+        label: redoName ? `Redo ${redoName}` : "Redo",
+        keys: "⇧⌘Z",
+        off: !canRedo,
+        section: 2,
+        run: () => this.act("burrow.redo"),
+      },
+      {
+        label: this.session?.hidden ? "Hide hidden files" : "Show hidden files",
+        section: 3,
+        run: () => this.toggleHidden(),
+      },
     ];
   }
 
@@ -343,44 +427,25 @@ export class BurrowFiles extends BurrowApp {
       if (key === "c") return done(this.copy(false));
       if (key === "x") return done(this.copy(true));
       if (key === "v") return done(this.paste());
-      if (key === "z") return done(this.act(event.shiftKey ? "burrow.redo" : "burrow.undo"));
+      const history = historyKey(event, OS);
+      if (history) return done(this.act(`burrow.${history}`));
       if (key === "n" && event.shiftKey) return done(this.newFolder());
     }
-    if (key === "delete" || (mod && key === "backspace")) return done(this.trash());
+    if (key === "delete" || (mod && key === "backspace")) {
+      const folder = target?.closest<HTMLElement>("[data-folder]")?.dataset.folder;
+      return done(folder ? this.trashFolder(folder) : this.trash());
+    }
     if (key === "f2") return done(this.rename());
     return super.onKey(event);
-  }
-
-  protected override tools(): unknown {
-    return html`<button
-        class="tool"
-        aria-label="Undo"
-        title="Undo (⌘/Ctrl+Z)"
-        ?disabled=${!this.report.canUndo}
-        @click=${() => this.act("burrow.undo")}
-      >
-        ${symbol("undo")}
-      </button>
-      <button
-        class="tool"
-        aria-label="Redo"
-        title="Redo (⇧⌘/Ctrl+Z)"
-        ?disabled=${!this.report.canRedo}
-        @click=${() => this.act("burrow.redo")}
-      >
-        ${symbol("redo")}
-      </button>
-      <button class="tool wide" title="New folder (⇧⌘/Ctrl+N)" @click=${() => this.newFolder()}>
-        ${symbol("newFolder")} New folder
-      </button>`;
   }
 
   private menuView() {
     const menu = this.menuAt;
     if (!menu) return nothing;
     return html`<div class="menu" role="menu" style="left:${menu.x}px;top:${menu.y}px">
-      ${menu.entries.map(
-        (entry) => html`<button
+      ${menu.entries.map((entry) => {
+        if (!entry) return html`<hr role="separator" />`;
+        return html`<button
           role="menuitem"
           ?disabled=${entry.off}
           @click=${() => {
@@ -388,9 +453,9 @@ export class BurrowFiles extends BurrowApp {
             entry.run();
           }}
         >
-          <span>${entry.label}</span><kbd>${entry.keys ?? ""}</kbd>
-        </button>`,
-      )}
+          <span>${entry.label}</span><kbd>${entry.keys ? keyLabel(entry.keys, OS) : ""}</kbd>
+        </button>`;
+      })}
     </div>`;
   }
 
@@ -406,22 +471,26 @@ export class BurrowFiles extends BurrowApp {
         @submit=${(e: Event) => {
           e.preventDefault();
           const input = (e.target as HTMLFormElement).elements.namedItem("value");
-          const value = (input as HTMLInputElement).value;
+          const value = (input as HTMLInputElement | null)?.value ?? "";
           close();
-          if (value) void ask.run(value);
+          if (value || ask.note) void ask.run(value);
         }}
       >
         <strong>${ask.title}</strong>
-        <input
-          name="value"
-          type=${ask.secret ? "password" : "text"}
-          aria-label=${ask.secret ? "Password" : "Name"}
-          .value=${ask.value}
-          autocomplete="off"
-        />
+        ${
+          ask.note
+            ? html`<span class="note">${ask.note}</span>`
+            : html`<input
+                name="value"
+                type=${ask.secret ? "password" : "text"}
+                aria-label=${ask.secret ? "Password" : "Name"}
+                .value=${ask.value}
+                autocomplete="off"
+              />`
+        }
         <div class="buttons">
           <button type="button" @click=${close}>Cancel</button>
-          <button type="submit">OK</button>
+          <button type="submit">${ask.submit ?? "OK"}</button>
         </div>
       </form>
     </div>`;
@@ -491,6 +560,10 @@ export class BurrowFiles extends BurrowApp {
       const input = this.renderRoot.querySelector<HTMLInputElement>("input[name=value]");
       const dot = this.asking.value.lastIndexOf(".");
       input?.focus();
+      // A question starts on Cancel, so a stray Enter changes nothing.
+      if (this.asking.note) {
+        this.renderRoot.querySelector<HTMLButtonElement>(".ask button[type=button]")?.focus();
+      }
       input?.setSelectionRange(0, dot > 0 ? dot : this.asking.value.length);
     }
   }
