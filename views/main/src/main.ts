@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
-import { BurrowArchive } from "./archive.js";
+import { BurrowAnywhere } from "./anywhere.js";
 
-customElements.define("burrow-app", BurrowArchive);
+customElements.define("burrow-app", BurrowAnywhere);

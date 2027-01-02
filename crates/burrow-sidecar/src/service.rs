@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
 use burrow_core::archive;
+use burrow_core::goto;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
@@ -42,6 +43,7 @@ pub const METHODS: &[&str] = &[
     "burrow.info",
     "burrow.count",
     "burrow.paths",
+    "burrow.locate",
     "burrow.read",
     "burrow.session.get",
     "burrow.session.set",
@@ -90,6 +92,11 @@ struct EjectParams {
 #[derive(Deserialize)]
 struct HomeParams {
     path: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LocateParams {
+    text: String,
 }
 
 /// The `file://` address of a folder on this device.
@@ -588,6 +595,39 @@ impl Service {
         }))
     }
 
+    /// What a typed path means. A place inside what is open is looked at; one outside is only
+    /// named, so that opening it goes through Croft's permission.
+    fn locate(&self, text: &str) -> Result<Value> {
+        let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let home = std::env::var_os(variable).map(PathBuf::from);
+        let path = goto::typed_path(text, home.as_deref()).ok_or_else(|| {
+            Error::new(
+                Kind::Invalid,
+                "burrow-locate-notPath",
+                "That is not a full path.",
+            )
+        })?;
+        let roots = self.roots();
+        // A link into what is open (macOS's /tmp) is what it leads to.
+        let inside = roots
+            .uri_of(&path)
+            .or_else(|| roots.uri_of(&path.canonicalize().ok()?))
+            .filter(|uri| roots.resolve(uri).is_ok());
+        if inside.is_some() && !path.exists() {
+            return Err(Error::new(
+                Kind::NotFound,
+                "burrow-locate-missing",
+                "There is no file or folder there.",
+            ));
+        }
+        Ok(json!({
+            "file": file_uri(&path),
+            "parent": path.parent().map(file_uri),
+            "folder": inside.is_some() && path.is_dir(),
+            "uri": inside,
+        }))
+    }
+
     fn tagged(&self, p: TaggedParams) -> Result<Value> {
         let roots = self.roots();
         let paths = lock(&self.tags).tagged(&p.name);
@@ -682,6 +722,7 @@ impl Service {
                 let folder = start_folder(p.path.as_deref());
                 Ok(json!({ "uri": folder.map(|path| file_uri(&path)) }))
             }
+            "burrow.locate" => self.locate(&params::<LocateParams>(args)?.text),
             "burrow.list" => {
                 let p: ListParams = params(args)?;
                 let roots = self.roots();

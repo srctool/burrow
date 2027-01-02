@@ -6,6 +6,7 @@
 pub mod archive;
 pub mod disks;
 mod error;
+pub mod goto;
 pub mod jobs;
 pub mod list;
 pub mod location;

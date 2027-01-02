@@ -44,3 +44,4 @@
 - Disk images (FR-32): double-click opens a `.sparsebundle` as its disk, and disks have Eject, macOS only. Tried on generated images and in the dev host, not in Croft; the password prompt is not tried.
 - Menu, toolbar and path bar (FR-12): menu on several items, sections, undo names, per-system keys, Burrow menu entries, fewer toolbar buttons. Tried on made-up files in the dev host, not in Croft, Windows or Linux.
 - List columns (FR-10) resize and fit; preview panel hidden by default (NFR-3). Tried on made-up files in the dev host, not in Croft, Windows or Linux.
+- Search anywhere (FR-30): double Shift, names from the saved index, places, tags, commands, typed paths. Tried on made-up files in a project field in the dev host, not in Croft, a general field, Windows or Linux.

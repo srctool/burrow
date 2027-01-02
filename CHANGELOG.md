@@ -4,6 +4,7 @@
 
 ### Added
 
+- Search anywhere: press Shift twice (or ⇧⌘G on macOS, Ctrl+L elsewhere) to find files, places, tags and Burrow's commands, or paste a path to go there.
 - List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
 - The preview panel starts hidden, once also for people who had it shown by the old default.
 - The right-click menu acts on everything selected and says how many ("Move 5 items to Trash"); entries for one item, like Rename, are left out with several. It is split into sections.
