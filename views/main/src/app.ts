@@ -34,6 +34,7 @@ import {
   NOTHING,
   nameOf,
   newTab,
+  onEmptySpace,
   parentOf,
   restore,
   rootOf,
@@ -1353,9 +1354,7 @@ export class BurrowApp extends LitElement {
           }}
           @click=${(e: Event) => {
             const path = e.composedPath() as HTMLElement[];
-            if (!path.some((t) => t.matches?.("[data-uri], button, video, audio, article, pre"))) {
-              this.selection = NOTHING;
-            }
+            if (onEmptySpace(path)) this.selection = NOTHING;
           }}
         >
           ${this.body()}
