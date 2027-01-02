@@ -71,3 +71,14 @@ Install `v0.1.1` in Croft 0.10.0 or later, open a folder with a few files as a p
 - [ ] **Archives (AC-6):** double-click a ZIP, a 7z and a RAR made by another app; they open like folders. Extract one file and check nothing else comes out; "Extract all" makes a folder beside the archive, and ⌘Z takes it away.
 - [ ] **Locked archive:** a password-protected ZIP or 7z asks for the password; a wrong one is refused and asked again.
 - [ ] **Big archive:** extract a large one and cancel half way: no folder and no `.burrow-part-…` is left.
+
+## 0.1.7
+
+- Double-click a `.sparsebundle` you made for this: it opens as a disk (a locked one asks in macOS's own window); **Eject** it from the side panel.
+- Select several files, right-click: the menu says how many, and acts on all of them.
+- Open the **Burrow** menu: Show/Hide Hidden Files and Show/Hide Preview Panel work.
+- Drag a list column wider, double-click its line, then reopen: the width is kept.
+- Press Shift twice: find a file, a tag and a command, paste a path, then Escape. In a general field, paste a path outside the open folder.
+- Compress two files, open the ZIP in Finder, then undo.
+- Make a tag that opens as **Pictures and videos**, put it on a folder, open it; set it back to **Normal folder**. If you used a **Media** tag, its folders still open as pictures.
+- In the gallery, click the large picture: the same picture stays.

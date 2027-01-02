@@ -1,7 +1,7 @@
 # Burrow's manifest. Reference: Croft's Plugin Model.
 id = "srctool.burrow"
 name = "Burrow"
-version = "0.1.6"
+version = "0.1.7"
 api = "^0.11"
 license = "MPL-2.0"
 icon = "icon.svg"

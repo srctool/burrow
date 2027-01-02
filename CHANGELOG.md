@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2027-01-02
+
+A pre-release. It needs Croft 0.11.0 or later. Burrow was tried in the development host only, not in Croft, on Windows or on Linux. Double Shift is not seen while the focus is outside Burrow. Compress is offered in a read-only folder and then fails with a message. Times in a ZIP are stored as UTC.
+
 ### Added
 
 - Each tag has an "Opens as" setting: a normal folder, or pictures and videos. The built-in Media tag and "Show as media folder" are gone; a Media tag you already use stays and keeps opening as pictures.
@@ -21,6 +25,17 @@
 ### Fixed
 
 - In the gallery, a click on the large picture or beside the thumbnails no longer jumps to the first one.
+
+### Check by hand
+
+- Double-click a `.sparsebundle` you made for this: it opens as a disk (a locked one asks in macOS's own window); **Eject** it from the side panel.
+- Select several files, right-click: the menu says how many, and acts on all of them.
+- Open the **Burrow** menu: Show/Hide Hidden Files and Show/Hide Preview Panel work.
+- Drag a list column wider, double-click its line, then reopen: the width is kept.
+- Press Shift twice: find a file, a tag and a command, paste a path, then Escape. In a general field, paste a path outside the open folder.
+- Compress two files, open the ZIP in Finder, then undo.
+- Make a tag that opens as **Pictures and videos**, put it on a folder, open it; set it back to **Normal folder**. If you used a **Media** tag, its folders still open as pictures.
+- In the gallery, click the large picture: the same picture stays.
 
 ## [0.1.6] - 2026-12-30
 
