@@ -3,7 +3,9 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
-import { Home, isGeneral, openPlace } from "./folders.js";
+import { clampColumn, columnsTemplate, fitted } from "./columns.js";
+import { followDisks, isBundle, lookAgain, openImage, tabsOffDisk } from "./disks.js";
+import { Home, isGeneral, openPlace, projectOf } from "./folders.js";
 import "./preview.js";
 import "./tabs.js";
 import { applyTheme } from "./theme.js";
@@ -11,9 +13,11 @@ import "./thumb.js";
 
 import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { styleMap } from "lit/directives/style-map.js";
 import { folderTreeStyles, folderTreeView } from "./folder-tree.js";
 import { Host, message } from "./host.js";
 import { type Glyph, symbol } from "./icons.js";
+import { keyLabel, osOf } from "./menu.js";
 import {
   clampPanel,
   clampSidebar,
@@ -30,6 +34,7 @@ import {
   NOTHING,
   nameOf,
   newTab,
+  onEmptySpace,
   parentOf,
   restore,
   rootOf,
@@ -50,6 +55,7 @@ import {
 } from "./model.js";
 import { currentPlace, otherRoots, type Place, type Places, pathBase } from "./places-model.js";
 import {
+  above,
   folderTree,
   type GridRow,
   gridRows,
@@ -60,6 +66,8 @@ import {
 import { styles } from "./styles.js";
 import { tabAt } from "./tabs-model.js";
 import { icon } from "./thumb.js";
+
+export const OS = osOf(navigator.platform);
 
 interface Root {
   uri: string;
@@ -106,11 +114,11 @@ export class BurrowApp extends LitElement {
     failed: { state: true },
   };
 
-  declare private roots: Root[] | undefined;
+  declare protected roots: Root[] | undefined;
   /** A general field: Burrow opens and closes folders itself. */
   declare protected general: boolean;
   declare protected sidebarPlaces: Places | undefined;
-  declare private session: Session | undefined;
+  declare protected session: Session | undefined;
   declare private listings: Map<string, Listing>;
   /** The pictures and videos under each media folder on show. */
   declare private trees: Map<string, Tree>;
@@ -130,6 +138,13 @@ export class BurrowApp extends LitElement {
   #typedAt = 0;
   /** Looks for disks that came or went. */
   #looking: ReturnType<typeof setInterval> | undefined;
+  /** Whether the computer tells of disks. */
+  #watched = false;
+  #following = false;
+  /** When the places were last asked for. */
+  #looked = 0;
+  /** Counts disk images opened, so a newer one ends the wait for an older. */
+  #opening = 0;
   /** A favourite being dragged, and whether it has moved far enough to be a drag. */
   #drag: { file: string; y: number; moved: boolean } | undefined;
   #observed: Element | undefined;
@@ -158,8 +173,10 @@ export class BurrowApp extends LitElement {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
     this.#looking = setInterval(() => {
-      if (this.general) void this.loadPlaces();
+      if (!this.general) return;
+      if (lookAgain(this.#watched, Date.now() - this.#looked)) void this.loadPlaces();
     }, 5000);
+    this.host.onCommand((id) => this.command(id));
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
   }
@@ -176,6 +193,7 @@ export class BurrowApp extends LitElement {
     try {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
+      if (this.general) this.followDisks();
       let roots = await this.loadRoots();
       await this.host.active.opening(async () => {
         if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
@@ -196,8 +214,20 @@ export class BurrowApp extends LitElement {
     }
   }
 
+  /** Shows a disk as it comes or goes. */
+  private followDisks(): void {
+    if (this.#following) return;
+    this.#following = true;
+    void followDisks((method, params) => this.host.call(method, params), {
+      alive: () => this.isConnected,
+      watched: (yes) => (this.#watched = yes),
+      changed: () => void this.loadPlaces(),
+      pause: () => new Promise((done) => setTimeout(done, 5000)),
+    });
+  }
+
   /** The opened folders, and in a general field the places around them. */
-  private async loadRoots(): Promise<Root[]> {
+  protected async loadRoots(): Promise<Root[]> {
     let { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
     if (this.general) {
       await this.loadPlaces();
@@ -211,6 +241,7 @@ export class BurrowApp extends LitElement {
   }
 
   protected async loadPlaces(method = "burrow.places", params?: unknown): Promise<void> {
+    this.#looked = Date.now();
     try {
       const got = await this.host.call<Places>(method, params);
       // Unchanged places are left alone, so a drag or a menu isn't redrawn under the pointer.
@@ -221,7 +252,7 @@ export class BurrowApp extends LitElement {
   }
 
   /** Shows a place, asking Croft for it the first time. */
-  private async visit(place: Place, inNewTab = false): Promise<void> {
+  protected async visit(place: Place, inNewTab = false): Promise<void> {
     try {
       let uri = place.uri;
       if (!uri) {
@@ -285,7 +316,7 @@ export class BurrowApp extends LitElement {
     return viewAmong(chosen, viewsFor(this.screen()));
   }
 
-  private setView(view: ViewKind): void {
+  protected setView(view: ViewKind): void {
     const tab = this.tab;
     if (!viewsFor(this.screen()).includes(view)) return;
     if (tab) this.change(this.inMedia() ? { ...tab, mediaView: view } : { ...tab, view });
@@ -320,6 +351,15 @@ export class BurrowApp extends LitElement {
     this.openFolders = open;
   }
 
+  /** The menu of a folder in the media tree; later features fill it. */
+  protected folderMenu(_uri: string, _x: number, _y: number): void {}
+
+  /** Chooses the folder above one that is going. */
+  protected leaveFolder(uri: string): void {
+    this.atFolder = above(uri, this.tab?.uri ?? "");
+    this.selection = NOTHING;
+  }
+
   /** A media folder's pictures beside the tree of the folders they are in. */
   private mediaBody(uri: string, shown: unknown): unknown {
     const { sections, items } = this.sectioned();
@@ -332,6 +372,7 @@ export class BurrowApp extends LitElement {
         at: this.atFolder,
         toggle: (folder) => this.toggleFolder(folder),
         choose: (folder) => this.jump(folder),
+        menu: (folder, x, y) => this.folderMenu(folder, x, y),
       })}
       <div class="shown">${shown}</div>
     </div>`;
@@ -480,7 +521,7 @@ export class BurrowApp extends LitElement {
     this.keep({ ...this.session, active: index });
   }
 
-  private addTab(uri = this.tab?.uri): void {
+  protected addTab(uri = this.tab?.uri): void {
     if (!this.session || !uri) return;
     this.selection = NOTHING;
     const tabs = [...this.session.tabs, newTab(uri, this.tab?.view)];
@@ -519,9 +560,63 @@ export class BurrowApp extends LitElement {
       this.host
         .request("openers.open", { uri: item.uri })
         .catch((error) => (this.failed = message(error)));
+    } else if (isBundle(item.name)) {
+      void this.openDisk(item);
     } else {
       this.navigate(item.uri);
     }
+  }
+
+  /** A sparse bundle is opened as the disk it holds, as Finder does. */
+  private async openDisk(item: Item): Promise<void> {
+    const opening = ++this.#opening;
+    const from = this.tab?.uri;
+    const still = () => this.isConnected && opening === this.#opening && this.tab?.uri === from;
+    try {
+      const got = await openImage((method, params) => this.host.call(method, params), {
+        uri: item.uri,
+        still,
+        pause: () => new Promise((done) => setTimeout(done, 1000)),
+      });
+      if (!still()) return;
+      if (!got.image) return this.navigate(item.uri);
+      if (!got.file) return;
+      const name = decodeURIComponent(got.file.split("/").filter(Boolean).at(-1) ?? item.name);
+      if (!this.general) {
+        this.failed = `${name} is open as a disk. A project field shows only its own folders.`;
+        return;
+      }
+      await this.loadPlaces();
+      await this.visit({ name, file: got.file });
+    } catch (error) {
+      this.failed = `${item.name}: ${message(error)}`;
+    }
+  }
+
+  /** Lets go of a disk, then has the computer eject it. */
+  protected async ejectDisk(place: Place): Promise<void> {
+    this.#opening += 1;
+    this.failed = "";
+    try {
+      const disk = place.uri;
+      if (disk && this.session) {
+        const elsewhere = () => (this.roots ?? []).find((root) => !root.uri.startsWith(disk));
+        if (!elsewhere()) {
+          await this.#home.again();
+          await this.loadRoots();
+        }
+        const to = elsewhere()?.uri;
+        if (to) this.keep(tabsOffDisk(this.session, disk, to));
+        // Croft lets go of the folder Burrow opened on the disk; a folder that holds more stays.
+        if (this.general && this.roots?.some((root) => root.uri === disk)) {
+          await this.host.request("projects.close", { projectId: projectOf(disk) }).catch(() => {});
+        }
+      }
+      await this.host.call("burrow.eject", { file: place.file });
+    } catch (error) {
+      this.failed = `${place.name}: ${message(error)}`;
+    }
+    await this.loadRoots();
   }
 
   private up(): void {
@@ -676,21 +771,36 @@ export class BurrowApp extends LitElement {
     ></burrow-tabs>`;
   }
 
+  protected toggleHidden(): void {
+    const session = this.session;
+    if (!session) return;
+    this.keep({ ...session, hidden: !session.hidden });
+    this.refresh();
+  }
+
+  /** An entry of the Burrow menu, which Croft sends by its command. */
+  protected command(id: string): void {
+    if (id === "srctool.burrow.hidden.toggle") this.toggleHidden();
+    const session = this.session;
+    if (id === "srctool.burrow.panel.toggle" && session) {
+      this.keep({ ...session, panel: !session.panel });
+    }
+  }
+
   protected toolBar() {
     const tab = this.tab;
     const session = this.session;
     if (!tab || !session) return nothing;
     const root = this.rootFor(tab.uri);
     return html`<div class="bar tools" role="toolbar">
-      <button class="tool" aria-label="Back" title="Back (⌘/Ctrl+[)" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>${symbol("arrowBack")}</button>
-      <button class="tool" aria-label="Forward" title="Forward (⌘/Ctrl+])" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>${symbol("arrowForward")}</button>
-      <button class="tool" aria-label="Up" title="Up one folder (⌘/Ctrl+↑)" ?disabled=${root?.uri === tab.uri} @click=${() => this.up()}>${symbol("arrowUp")}</button>
+      <button class="tool" aria-label="Back" title="Back (${keyLabel("⌘[", OS)})" ?disabled=${!tab.back.length} @click=${() => this.change(goBack(tab))}>${symbol("arrowBack")}</button>
+      <button class="tool" aria-label="Forward" title="Forward (${keyLabel("⌘]", OS)})" ?disabled=${!tab.forward.length} @click=${() => this.change(goForward(tab))}>${symbol("arrowForward")}</button>
       <span class="crumbs">
         ${
           root
             ? this.pathOf(tab.uri).map(
                 (c, i) =>
-                  html`${i ? html`<span>/</span>` : nothing}<button
+                  html`${i ? html`<span aria-hidden="true">&gt;</span>` : nothing}<button
                       @click=${() => this.navigate(c.uri)}
                     >${c.name}</button>`,
               )
@@ -702,7 +812,7 @@ export class BurrowApp extends LitElement {
         (view) => html`<button
           class="tool"
           aria-label="${view} view"
-          title="${view[0]?.toUpperCase()}${view.slice(1)} view (⌘/Ctrl+${VIEWS.indexOf(view) + 1})"
+          title="${view[0]?.toUpperCase()}${view.slice(1)} view (${keyLabel(`⌘${VIEWS.indexOf(view) + 1}`, OS)})"
           aria-pressed=${this.view() === view}
           @click=${() => this.setView(view)}
         >
@@ -711,20 +821,8 @@ export class BurrowApp extends LitElement {
       )}
       <button
         class="tool"
-        aria-label="Show hidden files"
-        aria-pressed=${session.hidden}
-        title="Show hidden files"
-        @click=${() => {
-          this.keep({ ...session, hidden: !session.hidden });
-          this.refresh();
-        }}
-      >
-        ${symbol("hidden")}
-      </button>
-      <button
-        class="tool"
         aria-label="Preview panel"
-        title="Preview panel (⌘/Ctrl+I)"
+        title="Preview panel (${keyLabel("⌘I", OS)})"
         aria-pressed=${session.panel}
         @click=${() => this.keep({ ...session, panel: !session.panel })}
       >
@@ -774,8 +872,23 @@ export class BurrowApp extends LitElement {
         ? html`<h2>${title}</h2>
             ${list.map((place) => this.placeButton(place, glyph, current, mine && !!place.file))}`
         : nothing;
+    const disk = (place: Place) =>
+      place.eject
+        ? html`<div class="disk">
+            ${this.placeButton(place, "disk", current, false)}
+            <button
+              class="eject"
+              title="Eject ${place.name}"
+              aria-label="Eject ${place.name}"
+              @click=${() => void this.ejectDisk(place)}
+            >
+              ${symbol("eject")}
+            </button>
+          </div>`
+        : this.placeButton(place, "disk", current, false);
     return html`${section("Favourites", "folder", [...places.favourites, ...others], true)}
-    ${section("Cloud", "cloud", places.cloud)} ${section("Disks", "disk", places.disks)}`;
+    ${section("Cloud", "cloud", places.cloud)}
+    ${places.disks.length ? html`<h2>Disks</h2>${places.disks.map(disk)}` : nothing}`;
   }
 
   private placeButton(place: Place, glyph: Glyph, current: string | undefined, mine: boolean) {
@@ -791,7 +904,7 @@ export class BurrowApp extends LitElement {
       }}
       @contextmenu=${(e: MouseEvent) => {
         e.preventDefault();
-        if (mine) this.placeMenu(place, e.clientX, e.clientY);
+        if (mine || place.eject) this.placeMenu(place, e.clientX, e.clientY);
       }}
       @pointerdown=${(e: PointerEvent) => {
         // A drag that ended elsewhere must not swallow this click.
@@ -859,7 +972,7 @@ export class BurrowApp extends LitElement {
       @dblclick=${on.open}
       @contextmenu=${on.menu}
     >
-      <span>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
+      <span title=${item.name}>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
       <span>${item.kind === "folder" ? "--" : formatSize(item.size)}</span>
       <span>${kindLabel(item)}</span>
       <span>${shortDate(item.modified)}</span>
@@ -908,11 +1021,71 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
+  private setColumn(key: SortKey, width: number | undefined): void {
+    const session = this.session;
+    if (!session) return;
+    // The name stops stretching, so the dragged line follows the pointer.
+    const first = this.renderRoot.querySelector<HTMLElement>(".head .cell");
+    const columns = {
+      ...(first && { name: clampColumn("name", first.offsetWidth) }),
+      ...session.columns,
+      [key]: width && clampColumn(key, width),
+    };
+    this.keep({ ...session, columns });
+  }
+
+  /** Fits a column to the longest text in it, shown or scrolled away. */
+  private fitColumn(key: SortKey, items: Item[], cell: HTMLElement): void {
+    const pen = document.createElement("canvas").getContext("2d");
+    if (!pen) return;
+    pen.font = getComputedStyle(cell).font;
+    const text: Record<SortKey, (item: Item) => string> = {
+      name: (item) => `${item.name}${item.link ? " ↗" : ""}`,
+      size: (item) => (item.kind === "folder" ? "--" : formatSize(item.size)),
+      kind: (item) => kindLabel(item),
+      modified: (item) => shortDate(item.modified),
+    };
+    // The name has its icon and its tag dots beside it.
+    const extra = key === "name" ? 40 : 8;
+    const width = fitted(key, items.map(text[key]), (t) => pen.measureText(t).width, extra);
+    this.setColumn(key, width);
+  }
+
+  private columnHandle(key: SortKey, name: string, items: Item[]) {
+    const cellOf = (e: Event) => (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+    return html`<span
+      class="grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the ${name} column"
+      tabindex="0"
+      @click=${(e: Event) => e.stopPropagation()}
+      @dblclick=${(e: Event) => this.fitColumn(key, items, cellOf(e))}
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.setColumn(key, cellOf(e).offsetWidth + (e.key === "ArrowRight" ? 20 : -20));
+      }}
+      @pointerdown=${(down: PointerEvent) => {
+        down.preventDefault();
+        const grip = down.currentTarget as HTMLElement;
+        const width = cellOf(down).offsetWidth;
+        grip.setPointerCapture(down.pointerId);
+        const move = (e: PointerEvent) => this.setColumn(key, width + e.clientX - down.clientX);
+        const stop = () => grip.removeEventListener("pointermove", move);
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("lostpointercapture", stop, { once: true });
+      }}
+    ></span>`;
+  }
+
   protected listView(items: Item[]) {
     const sort = this.session?.sort;
-    return html`<div class="row head">
+    const template = columnsTemplate(this.session?.columns ?? {});
+    return html`<div class="row head" style=${styleMap({ "--columns": template })}>
         ${COLUMNS.map(
-          ([key, name]) => html`<button
+          ([key, name]) => html`<span class="cell"><button
             @click=${() => {
               if (!this.session) return;
               const down = sort?.key === key && !sort.down;
@@ -920,13 +1093,14 @@ export class BurrowApp extends LitElement {
             }}
           >
             ${name} ${sort?.key === key ? (sort.down ? "▾" : "▴") : ""}
-          </button>`,
+          </button>${this.columnHandle(key, name, items)}</span>`,
         )}
       </div>
       <lit-virtualizer
         scroller
         role="listbox"
         aria-multiselectable="true"
+        style=${styleMap({ "--columns": template })}
         .items=${items}
         .renderItem=${(item: Item) => this.row(item)}
       ></lit-virtualizer>`;
@@ -1180,9 +1354,7 @@ export class BurrowApp extends LitElement {
           }}
           @click=${(e: Event) => {
             const path = e.composedPath() as HTMLElement[];
-            if (!path.some((t) => t.matches?.("[data-uri], button, video, audio, article, pre"))) {
-              this.selection = NOTHING;
-            }
+            if (onEmptySpace(path)) this.selection = NOTHING;
           }}
         >
           ${this.body()}

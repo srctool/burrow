@@ -12,6 +12,8 @@ export interface Place {
   uri?: string;
   /** The person's own home folder. */
   home?: boolean;
+  /** A disk that can be ejected. */
+  eject?: boolean;
 }
 
 export interface Places {

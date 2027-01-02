@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Burrow contributors
 
+import { keptWidths, type Widths } from "./columns.js";
+
 /** State and rules with no DOM and no host, so they are tested on their own. */
 
 export type EntryKind = "folder" | "file" | "archive";
@@ -66,6 +68,10 @@ export interface Session {
   panel: boolean;
   panelWidth: number;
   sidebarWidth: number;
+  /** List columns that were dragged to a width. */
+  columns: Widths;
+  /** Saved since the preview panel started out hidden. */
+  previewOptIn: true;
 }
 
 /** The view a tab shows: a media folder opens as a grid. */
@@ -83,9 +89,11 @@ export function freshSession(root: string): Session {
     active: 0,
     sort: { key: "name", down: false },
     hidden: false,
-    panel: true,
+    panel: false,
     panelWidth: 320,
     sidebarWidth: 180,
+    columns: {},
+    previewOptIn: true,
   };
 }
 
@@ -116,9 +124,10 @@ export function restore(kept: unknown, roots: readonly string[]): Session | null
     active: Math.min(Math.max(0, Number(from.active) || 0), tabs.length - 1),
     sort: from.sort?.key ? { key: from.sort.key, down: Boolean(from.sort.down) } : base.sort,
     hidden: Boolean(from.hidden),
-    panel: from.panel !== false,
+    panel: from.previewOptIn === true && from.panel === true,
     panelWidth: clampPanel(Number(from.panelWidth) || base.panelWidth),
     sidebarWidth: clampSidebar(Number(from.sidebarWidth) || base.sidebarWidth),
+    columns: keptWidths(from.columns),
   };
 }
 
@@ -322,4 +331,12 @@ export function stepped(order: readonly string[], focus: string | undefined, ste
   const at = order.indexOf(focus ?? "");
   if (at < 0) return order[0];
   return order[Math.min(order.length - 1, Math.max(0, at + step))];
+}
+
+/** What a click can land on without letting go of the selection. A gallery always has a pick. */
+const HOLDS = "[data-uri], button, video, audio, article, pre, .gallery";
+
+/** Whether a click, given its path, was on nothing. */
+export function onEmptySpace(path: readonly { matches?(selector: string): boolean }[]): boolean {
+  return !path.some((t) => t.matches?.(HOLDS));
 }

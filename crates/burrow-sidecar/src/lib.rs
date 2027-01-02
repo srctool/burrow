@@ -5,6 +5,7 @@
 //! folders are open, then runs the method on a blocking thread.
 
 mod archives;
+mod disks;
 mod find;
 mod host;
 mod jobs;
@@ -12,11 +13,16 @@ mod machine;
 pub mod service;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+pub use disks::{stop_watching, watch_disks};
 
 use croft_protocol::{ErrorCode, RpcError};
-use serde_json::Value;
+use serde::Deserialize;
+use serde_json::{Value, json};
 use srctool_sprout::{Context, Sprout};
+use tokio::sync::watch;
 
 use service::Service;
 
@@ -25,7 +31,11 @@ use service::Service;
 pub fn sprout(dev: Option<PathBuf>) -> Sprout {
     let service = Arc::new(Service::default());
     let dev = Arc::new(dev);
-    let mut sprout = Sprout::new();
+    // Not a method of the service: it waits, and reads no folder.
+    let disks = Arc::new(OnceLock::new());
+    let mut sprout = Sprout::new().method("burrow.disks.wait", move |_, args: Since| {
+        wait_for_disks(disks.clone(), args)
+    });
     for &method in service::METHODS {
         let (service, dev) = (service.clone(), dev.clone());
         sprout = sprout.method(method, move |ctx, args: Value| {
@@ -47,6 +57,33 @@ async fn call(
         .await
         .map_err(|error| RpcError::with_message(ErrorCode::InternalError, error.to_string()))?
         .map_err(rpc)
+}
+
+#[derive(Deserialize)]
+struct Since {
+    since: u64,
+}
+
+/// How long a view waits for word of a disk before it asks again.
+const DISK_WAIT: Duration = Duration::from_secs(20);
+
+/// Answers when macOS says a disk came or went since the count the view has, so it needn't keep
+/// looking. `watched` is `false` where the system isn't listened to.
+async fn wait_for_disks(
+    disks: Arc<OnceLock<Option<watch::Receiver<u64>>>>,
+    args: Since,
+) -> Result<Value, RpcError> {
+    let count = disks.get_or_init(|| {
+        let (tx, rx) = watch::channel(0);
+        watch_disks(move || tx.send_modify(|count| *count += 1)).then_some(rx)
+    });
+    let Some(mut count) = count.clone() else {
+        return Ok(json!({ "watched": false, "at": 0 }));
+    };
+    // Nothing new is an answer too.
+    let _ = tokio::time::timeout(DISK_WAIT, count.wait_for(|at| *at != args.since)).await;
+    let at = *count.borrow();
+    Ok(json!({ "watched": true, "at": at }))
 }
 
 fn rpc(error: burrow_core::Error) -> RpcError {

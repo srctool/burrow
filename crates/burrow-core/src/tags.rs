@@ -16,16 +16,31 @@ use crate::{Error, Kind, Result};
 /// 7 orange. Used on every system.
 pub const COLORS: u8 = 8;
 
+/// How a folder that carries a tag is shown.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Opens {
+    #[default]
+    Folder,
+    /// Pictures and videos: grid, gallery and the folder tree.
+    Media,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Tag {
     pub name: String,
     pub color: u8,
     pub count: usize,
+    pub opens: Opens,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Store {
     colors: BTreeMap<String, u8>,
+    /// Only tags that open as something other than a folder. Kept by Burrow alone: Finder has
+    /// no such thing. `None` in a file written before tags had it.
+    #[serde(default)]
+    opens: Option<BTreeMap<String, Opens>>,
     files: BTreeMap<PathBuf, BTreeSet<String>>,
 }
 
@@ -98,10 +113,44 @@ pub mod finder {
 
 impl Store {
     pub fn load(file: &Path) -> Self {
-        fs::read(file)
+        let mut store: Self = fs::read(file)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        store.keep_media();
+        store
+    }
+
+    /// `Media` used to make a media folder by its name. Where it is in use it stays, as an
+    /// ordinary tag set to open the same way.
+    fn keep_media(&mut self) {
+        const OLD: &str = "Media";
+        if self.opens.is_some() {
+            return;
+        }
+        let used = self.colors.contains_key(OLD) || self.files.values().any(|t| t.contains(OLD));
+        self.opens = Some(
+            used.then(|| (OLD.to_owned(), Opens::Media))
+                .into_iter()
+                .collect(),
+        );
+    }
+
+    pub fn opens(&self, name: &str) -> Opens {
+        self.opens
+            .as_ref()
+            .and_then(|o| o.get(name))
+            .copied()
             .unwrap_or_default()
+    }
+
+    pub fn set_opens(&mut self, name: &str, opens: Opens) {
+        let all = self.opens.get_or_insert_default();
+        if opens == Opens::default() {
+            all.remove(name.trim());
+        } else {
+            all.insert(name.trim().to_owned(), opens);
+        }
     }
 
     pub fn save(&self, file: &Path) -> Result<()> {
@@ -224,9 +273,15 @@ impl Store {
             .filter(|(_, tags)| tags.contains(name))
             .map(|(path, _)| path.clone())
             .collect();
+        let opens = self.opens(name);
         self.colors.remove(name);
+        self.set_opens(name, Opens::Folder);
         if let Some((new, color)) = &to {
             self.colors.insert(new.clone(), *color);
+            // Two tags made one open as pictures if either did.
+            if opens == Opens::Media {
+                self.set_opens(new, opens);
+            }
         }
         for path in paths {
             // A file that is gone keeps nothing.
@@ -294,6 +349,7 @@ impl Store {
                 name: name.to_owned(),
                 color: self.color(name),
                 count,
+                opens: self.opens(name),
             })
             .collect()
     }
@@ -330,12 +386,39 @@ mod tests {
             [Tag {
                 name: "Home".into(),
                 color: 6,
-                count: 1
+                count: 1,
+                opens: Opens::Folder
             }]
         );
 
         store.retag("Home", None).unwrap();
         assert!(store.of(&moved).is_empty() && store.all().is_empty());
+    }
+
+    #[test]
+    fn fr38_media_from_an_older_store_stays_and_opens_as_pictures() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("tags.json");
+        fs::write(&file, r#"{"colors":{"Media":4,"Work":0},"files":{}}"#).unwrap();
+        let mut store = Store::load(&file);
+        assert_eq!(store.opens("Media"), Opens::Media);
+        assert_eq!(store.opens("Work"), Opens::Folder);
+
+        store.retag("Media", Some(("Photos", 4))).unwrap();
+        assert_eq!(store.opens("Photos"), Opens::Media);
+        store.set_opens("Photos", Opens::Folder);
+        store.create("Media", 0).unwrap();
+        store.save(&file).unwrap();
+        // Once saved, the name means nothing again.
+        assert_eq!(Store::load(&file).opens("Media"), Opens::Folder);
+    }
+
+    #[test]
+    fn fr38_a_new_store_has_no_media_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::load(&dir.path().join("none.json"));
+        assert!(store.all().is_empty());
+        assert_eq!(store.opens("Media"), Opens::Folder);
     }
 
     #[cfg(target_os = "macos")]

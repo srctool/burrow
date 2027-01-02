@@ -105,6 +105,23 @@ pub fn folder(roots: &Roots, path: &Path, hidden: bool) -> Result<Vec<Item>> {
         .collect())
 }
 
+/// How many files are in the folder at `path` and below it, hidden ones too: what goes with it.
+/// A link counts as one and isn't followed; a folder that can't be read counts as none.
+#[must_use]
+pub fn count_files(path: &Path) -> u64 {
+    let mut folders = vec![path.to_path_buf()];
+    let mut files = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                _ => files += 1,
+            }
+        }
+    }
+    files
+}
+
 const MEDIA: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif", "ico", "heic", "heif", "tif",
     "tiff", "mp4", "m4v", "webm", "mov", "mkv", "ogv",

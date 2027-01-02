@@ -16,6 +16,7 @@ import {
   moveTab,
   NOTHING,
   newTab,
+  onEmptySpace,
   parentOf,
   previewKind,
   restore,
@@ -126,4 +127,14 @@ test("FR-38 a screen offers only the views that work on it", () => {
   assert.deepEqual(viewsFor("search"), ["list"]);
   assert.equal(viewAmong("columns", viewsFor("media")), "grid");
   assert.equal(viewAmong("gallery", viewsFor("media")), "gallery");
+});
+
+test("FR-12 no click inside a gallery is a click on empty space", () => {
+  // The path of a click, innermost first; `matches` as for a plain tag selector.
+  const path = (...tags: string[]) =>
+    tags.map((tag) => ({
+      matches: (selector: string) => selector.split(",").some((s) => s.trim() === tag),
+    }));
+  assert.equal(onEmptySpace(path("img", "div", "burrow-preview", ".gallery")), false);
+  assert.equal(onEmptySpace(path("div", "div")), true);
 });

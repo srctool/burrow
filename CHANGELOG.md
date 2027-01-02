@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2027-01-02
+
+A pre-release. It needs Croft 0.11.0 or later. Burrow was tried in the development host only, not in Croft, on Windows or on Linux. Double Shift is not seen while the focus is outside Burrow. Compress is offered in a read-only folder and then fails with a message. Times in a ZIP are stored as UTC.
+
+### Added
+
+- Each tag has an "Opens as" setting: a normal folder, or pictures and videos. The built-in Media tag and "Show as media folder" are gone; a Media tag you already use stays and keeps opening as pictures.
+- Compress in the right-click menu puts the selected files and folders into a ZIP beside them. It never overwrites, and undo moves it to the Trash.
+- Search anywhere: press Shift twice (or ⇧⌘G on macOS, Ctrl+L elsewhere) to find files, places, tags and Burrow's commands, or paste a path to go there.
+- List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
+- The preview panel starts hidden, once also for people who had it shown by the old default.
+- The right-click menu acts on everything selected and says how many ("Move 5 items to Trash"); entries for one item, like Rename, are left out with several. It is split into sections.
+- The menu names what Undo and Redo would do. Redo is Ctrl+Y on Windows, and menus and tooltips show each system's keys.
+- Burrow menu: Show/Hide Hidden Files and Show/Hide Preview Panel. Hidden files are also in the right-click menu on empty space.
+- The toolbar no longer has Undo, Redo, New folder, hidden files or Up; their menu entries and keys stay. The path bar separates folders with ">".
+- In a media folder's tree, right-click a folder to move it to the Trash. Burrow first says where it is and how many files it holds, shown or not.
+- Double-clicking a `.sparsebundle` on macOS opens it as a disk. If it is locked, macOS asks for the password in its own window; Burrow never sees it.
+- Disks in the side panel have an Eject button on macOS. If a program is using the disk, Burrow names it.
+- On macOS the side panel shows a disk coming or going at once, from the system's own notice.
+
+### Fixed
+
+- In the gallery, a click on the large picture or beside the thumbnails no longer jumps to the first one.
+
+### Check by hand
+
+- Double-click a `.sparsebundle` you made for this: it opens as a disk (a locked one asks in macOS's own window); **Eject** it from the side panel.
+- Select several files, right-click: the menu says how many, and acts on all of them.
+- Open the **Burrow** menu: Show/Hide Hidden Files and Show/Hide Preview Panel work.
+- Drag a list column wider, double-click its line, then reopen: the width is kept.
+- Press Shift twice: find a file, a tag and a command, paste a path, then Escape. In a general field, paste a path outside the open folder.
+- Compress two files, open the ZIP in Finder, then undo.
+- Make a tag that opens as **Pictures and videos**, put it on a folder, open it; set it back to **Normal folder**. If you used a **Media** tag, its folders still open as pictures.
+- In the gallery, click the large picture: the same picture stays.
+
 ## [0.1.6] - 2026-12-30
 
 A pre-release. It needs Croft 0.11.0 or later. It was tried in the development host only, not in Croft, on Windows or on Linux; see "Check by hand".

@@ -6,7 +6,9 @@
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let dev = std::env::var_os("BURROW_DEV_ROOT").map(Into::into);
-    match burrow_sidecar::sprout(dev).run_stdio().await {
+    let ran = burrow_sidecar::sprout(dev).run_stdio().await;
+    burrow_sidecar::stop_watching();
+    match ran {
         Ok(exit) => std::process::exit(exit.code()),
         Err(error) => {
             eprintln!("burrow-sidecar: {error}");

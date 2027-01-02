@@ -11,11 +11,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine;
 use burrow_core::archive;
+use burrow_core::compress::compress;
+use burrow_core::goto;
 use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
 use burrow_core::places::{self, Favourites, Os, Place};
-use burrow_core::tags::Store;
+use burrow_core::tags::{Opens, Store};
 use burrow_core::undo::{Journal, Step};
 use burrow_core::{Error, Kind, Result, list};
 use serde::Deserialize;
@@ -35,16 +37,21 @@ pub const METHODS: &[&str] = &[
     "burrow.places.pin",
     "burrow.places.unpin",
     "burrow.places.move",
+    "burrow.image",
+    "burrow.eject",
     "burrow.list",
     "burrow.media",
     "burrow.info",
+    "burrow.count",
     "burrow.paths",
+    "burrow.locate",
     "burrow.read",
     "burrow.session.get",
     "burrow.session.set",
     "burrow.copy",
     "burrow.move",
     "burrow.trash",
+    "burrow.compress",
     "burrow.rename",
     "burrow.newFolder",
     "burrow.jobs",
@@ -66,14 +73,30 @@ pub const METHODS: &[&str] = &[
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
 pub const READ_MAX: u64 = 1 << 20;
 const SESSION_MAX: usize = 256 * 1024;
-/// The tag that makes a folder a media folder.
-const MEDIA_TAG: &str = "Media";
 /// More pictures and videos than this are not shown.
 const MEDIA_MAX: usize = 10_000;
 
 #[derive(Deserialize)]
+struct ImageParams {
+    uri: String,
+    /// Mounts it, when it isn't yet.
+    #[serde(default)]
+    open: bool,
+}
+
+#[derive(Deserialize)]
+struct EjectParams {
+    file: String,
+}
+
+#[derive(Deserialize)]
 struct HomeParams {
     path: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LocateParams {
+    text: String,
 }
 
 /// The `file://` address of a folder on this device.
@@ -233,6 +256,8 @@ struct CreateTag {
     name: String,
     #[serde(default)]
     color: u8,
+    #[serde(default)]
+    opens: Opens,
 }
 
 #[derive(Deserialize)]
@@ -250,6 +275,7 @@ struct EditTag {
     name: String,
     new_name: Option<String>,
     color: Option<u8>,
+    opens: Option<Opens>,
     #[serde(default)]
     delete: bool,
 }
@@ -491,10 +517,16 @@ impl Service {
         let cloud = machine.home.as_deref().map_or_else(Vec::new, |home| {
             places::cloud(os, home, machine.one_drive.as_deref())
         });
+        let mut disks = entries(machine.disks.clone());
+        for (entry, place) in disks.iter_mut().zip(&machine.disks) {
+            if crate::disks::ejectable(&place.path) {
+                entry["eject"] = true.into();
+            }
+        }
         json!({
             "favourites": entries(kept.list(&standard)),
             "cloud": entries(cloud),
-            "disks": entries(machine.disks.clone()),
+            "disks": disks,
         })
     }
 
@@ -566,6 +598,39 @@ impl Service {
         }))
     }
 
+    /// What a typed path means. A place inside what is open is looked at; one outside is only
+    /// named, so that opening it goes through Croft's permission.
+    fn locate(&self, text: &str) -> Result<Value> {
+        let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let home = std::env::var_os(variable).map(PathBuf::from);
+        let path = goto::typed_path(text, home.as_deref()).ok_or_else(|| {
+            Error::new(
+                Kind::Invalid,
+                "burrow-locate-notPath",
+                "That is not a full path.",
+            )
+        })?;
+        let roots = self.roots();
+        // A link into what is open (macOS's /tmp) is what it leads to.
+        let inside = roots
+            .uri_of(&path)
+            .or_else(|| roots.uri_of(&path.canonicalize().ok()?))
+            .filter(|uri| roots.resolve(uri).is_ok());
+        if inside.is_some() && !path.exists() {
+            return Err(Error::new(
+                Kind::NotFound,
+                "burrow-locate-missing",
+                "There is no file or folder there.",
+            ));
+        }
+        Ok(json!({
+            "file": file_uri(&path),
+            "parent": path.parent().map(file_uri),
+            "folder": inside.is_some() && path.is_dir(),
+            "uri": inside,
+        }))
+    }
+
     fn tagged(&self, p: TaggedParams) -> Result<Value> {
         let roots = self.roots();
         let paths = lock(&self.tags).tagged(&p.name);
@@ -578,9 +643,12 @@ impl Service {
     }
 
     fn marked(&self, roots: &Roots, path: &Path) -> bool {
-        list::item(roots, path)
-            .map(|item| self.tagged_items(roots, vec![item]))
-            .is_some_and(|items| items[0].tags.iter().any(|t| t == MEDIA_TAG))
+        let Some(item) = list::item(roots, path) else {
+            return false;
+        };
+        let items = self.tagged_items(roots, vec![item]);
+        let store = lock(&self.tags);
+        items[0].tags.iter().any(|t| store.opens(t) == Opens::Media)
     }
 
     /// The pictures and videos of one folder and of the folders in it.
@@ -633,11 +701,34 @@ impl Service {
                     }
                 })
             }
+            "burrow.image" => {
+                let p: ImageParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                crate::disks::image(&path, p.open)
+            }
+            "burrow.eject" => {
+                let p: EjectParams = params(args)?;
+                let disks = self.machine().disks;
+                let disk = disks
+                    .iter()
+                    .find(|disk| file_uri(&disk.path) == p.file)
+                    .filter(|disk| crate::disks::ejectable(&disk.path))
+                    .ok_or_else(|| {
+                        Error::new(
+                            Kind::Invalid,
+                            "burrow-disk-eject-unknown",
+                            "That isn't a disk that can be ejected.",
+                        )
+                    })?;
+                crate::disks::eject(&disk.path)?;
+                Ok(self.places())
+            }
             "burrow.home" => {
                 let p: HomeParams = params(args)?;
                 let folder = start_folder(p.path.as_deref());
                 Ok(json!({ "uri": folder.map(|path| file_uri(&path)) }))
             }
+            "burrow.locate" => self.locate(&params::<LocateParams>(args)?.text),
             "burrow.list" => {
                 let p: ListParams = params(args)?;
                 let roots = self.roots();
@@ -666,6 +757,11 @@ impl Service {
                     .map(|uri| Ok(roots.resolve(uri)?.to_string_lossy().into_owned()))
                     .collect::<Result<Vec<_>>>()?;
                 Ok(json!({ "paths": paths }))
+            }
+            "burrow.count" => {
+                let p: UriParams = params(args)?;
+                let path = self.roots().resolve(&p.uri)?;
+                Ok(json!({ "files": list::count_files(&path), "path": path.to_string_lossy() }))
             }
             "burrow.info" => {
                 let p: UriParams = params(args)?;
@@ -712,6 +808,23 @@ impl Service {
             }
             "burrow.copy" => self.transfer(Transfer::Copy, params(args)?),
             "burrow.move" => self.transfer(Transfer::Move, params(args)?),
+            "burrow.compress" => {
+                let p: TrashParams = params(args)?;
+                let sources = changeable(&self.roots(), &p.uris)?;
+                if sources.windows(2).any(|w| w[0].parent() != w[1].parent()) {
+                    return Err(Error::new(
+                        Kind::Invalid,
+                        "burrow-files-compress-apart",
+                        "Only items of one folder go into one ZIP.",
+                    ));
+                }
+                let id = self.jobs.start(
+                    title("Compressing", &sources),
+                    move |control, steps| compress(&sources, control, steps),
+                    self.recorder(),
+                );
+                Ok(json!({ "job": id }))
+            }
             "burrow.trash" => {
                 let p: TrashParams = params(args)?;
                 let sources = changeable(&self.roots(), &p.uris)?;
@@ -747,9 +860,13 @@ impl Service {
             }
             "burrow.jobs" => {
                 let mut report = self.jobs.report();
-                let (undo, redo) = lock(&self.journal).can();
+                let journal = lock(&self.journal);
+                let (undo, redo) = journal.can();
                 report["canUndo"] = undo.into();
                 report["canRedo"] = redo.into();
+                let (undo, redo) = journal.names();
+                report["undoName"] = undo.into();
+                report["redoName"] = redo.into();
                 Ok(report)
             }
             "burrow.job.pause" => {
@@ -780,7 +897,11 @@ impl Service {
             "burrow.tagged" => self.tagged(params(args)?),
             "burrow.tag.create" => {
                 let p: CreateTag = params(args)?;
-                self.change_tags(|store| store.create(&p.name, p.color))
+                self.change_tags(|store| {
+                    store.create(&p.name, p.color)?;
+                    store.set_opens(&p.name, p.opens);
+                    Ok(())
+                })
             }
             "burrow.tag.set" => {
                 let p: SetTags = params(args)?;
@@ -792,7 +913,11 @@ impl Service {
                 self.change_tags(|store| {
                     let color = p.color.unwrap_or_else(|| store.color(&p.name));
                     let new = p.new_name.as_deref().unwrap_or(&p.name);
-                    store.retag(&p.name, (!p.delete).then_some((new, color)))
+                    store.retag(&p.name, (!p.delete).then_some((new, color)))?;
+                    if let (false, Some(opens)) = (p.delete, p.opens) {
+                        store.set_opens(new, opens);
+                    }
+                    Ok(())
                 })
             }
             "burrow.extract" => {
