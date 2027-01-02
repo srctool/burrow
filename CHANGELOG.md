@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- In the gallery, a click on the large picture or beside the thumbnails no longer jumps to the first one.
+
 ## [0.1.6] - 2026-12-30
 
 A pre-release. It needs Croft 0.11.0 or later. It was tried in the development host only, not in Croft, on Windows or on Linux; see "Check by hand".

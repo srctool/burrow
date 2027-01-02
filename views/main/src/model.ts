@@ -323,3 +323,11 @@ export function stepped(order: readonly string[], focus: string | undefined, ste
   if (at < 0) return order[0];
   return order[Math.min(order.length - 1, Math.max(0, at + step))];
 }
+
+/** What a click can land on without letting go of the selection. A gallery always has a pick. */
+const HOLDS = "[data-uri], button, video, audio, article, pre, .gallery";
+
+/** Whether a click, given its path, was on nothing. */
+export function onEmptySpace(path: readonly { matches?(selector: string): boolean }[]): boolean {
+  return !path.some((t) => t.matches?.(HOLDS));
+}
