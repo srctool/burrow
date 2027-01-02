@@ -17,7 +17,7 @@ use burrow_core::jobs::{Transfer, discard_to_trash, transfer};
 use burrow_core::location::Roots;
 use burrow_core::ops::{Answer, entry_name, rename_new};
 use burrow_core::places::{self, Favourites, Os, Place};
-use burrow_core::tags::Store;
+use burrow_core::tags::{Opens, Store};
 use burrow_core::undo::{Journal, Step};
 use burrow_core::{Error, Kind, Result, list};
 use serde::Deserialize;
@@ -73,8 +73,6 @@ pub const METHODS: &[&str] = &[
 /// The most bytes one `burrow.read` answers; a view asks again for the rest.
 pub const READ_MAX: u64 = 1 << 20;
 const SESSION_MAX: usize = 256 * 1024;
-/// The tag that makes a folder a media folder.
-const MEDIA_TAG: &str = "Media";
 /// More pictures and videos than this are not shown.
 const MEDIA_MAX: usize = 10_000;
 
@@ -258,6 +256,8 @@ struct CreateTag {
     name: String,
     #[serde(default)]
     color: u8,
+    #[serde(default)]
+    opens: Opens,
 }
 
 #[derive(Deserialize)]
@@ -275,6 +275,7 @@ struct EditTag {
     name: String,
     new_name: Option<String>,
     color: Option<u8>,
+    opens: Option<Opens>,
     #[serde(default)]
     delete: bool,
 }
@@ -642,9 +643,12 @@ impl Service {
     }
 
     fn marked(&self, roots: &Roots, path: &Path) -> bool {
-        list::item(roots, path)
-            .map(|item| self.tagged_items(roots, vec![item]))
-            .is_some_and(|items| items[0].tags.iter().any(|t| t == MEDIA_TAG))
+        let Some(item) = list::item(roots, path) else {
+            return false;
+        };
+        let items = self.tagged_items(roots, vec![item]);
+        let store = lock(&self.tags);
+        items[0].tags.iter().any(|t| store.opens(t) == Opens::Media)
     }
 
     /// The pictures and videos of one folder and of the folders in it.
@@ -893,7 +897,11 @@ impl Service {
             "burrow.tagged" => self.tagged(params(args)?),
             "burrow.tag.create" => {
                 let p: CreateTag = params(args)?;
-                self.change_tags(|store| store.create(&p.name, p.color))
+                self.change_tags(|store| {
+                    store.create(&p.name, p.color)?;
+                    store.set_opens(&p.name, p.opens);
+                    Ok(())
+                })
             }
             "burrow.tag.set" => {
                 let p: SetTags = params(args)?;
@@ -905,7 +913,11 @@ impl Service {
                 self.change_tags(|store| {
                     let color = p.color.unwrap_or_else(|| store.color(&p.name));
                     let new = p.new_name.as_deref().unwrap_or(&p.name);
-                    store.retag(&p.name, (!p.delete).then_some((new, color)))
+                    store.retag(&p.name, (!p.delete).then_some((new, color)))?;
+                    if let (false, Some(opens)) = (p.delete, p.opens) {
+                        store.set_opens(new, opens);
+                    }
+                    Ok(())
                 })
             }
             "burrow.extract" => {

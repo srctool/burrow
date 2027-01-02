@@ -4,6 +4,7 @@
 
 ### Added
 
+- Each tag has an "Opens as" setting: a normal folder, or pictures and videos. The built-in Media tag and "Show as media folder" are gone; a Media tag you already use stays and keeps opening as pictures.
 - Compress in the right-click menu puts the selected files and folders into a ZIP beside them. It never overwrites, and undo moves it to the Trash.
 - Search anywhere: press Shift twice (or ⇧⌘G on macOS, Ctrl+L elsewhere) to find files, places, tags and Burrow's commands, or paste a path to go there.
 - List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
