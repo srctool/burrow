@@ -4,6 +4,8 @@
 
 ### Added
 
+- List view columns can be dragged wider or narrower; double-click a line to fit the longest text. Widths are remembered.
+- The preview panel starts hidden, once also for people who had it shown by the old default.
 - The right-click menu acts on everything selected and says how many ("Move 5 items to Trash"); entries for one item, like Rename, are left out with several. It is split into sections.
 - The menu names what Undo and Redo would do. Redo is Ctrl+Y on Windows, and menus and tooltips show each system's keys.
 - Burrow menu: Show/Hide Hidden Files and Show/Hide Preview Panel. Hidden files are also in the right-click menu on empty space.

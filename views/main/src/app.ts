@@ -3,6 +3,7 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
+import { clampColumn, columnsTemplate, fitted } from "./columns.js";
 import { followDisks, isBundle, lookAgain, openImage, tabsOffDisk } from "./disks.js";
 import { Home, isGeneral, openPlace, projectOf } from "./folders.js";
 import "./preview.js";
@@ -12,6 +13,7 @@ import "./thumb.js";
 
 import { type CSSResultGroup, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { styleMap } from "lit/directives/style-map.js";
 import { folderTreeStyles, folderTreeView } from "./folder-tree.js";
 import { Host, message } from "./host.js";
 import { type Glyph, symbol } from "./icons.js";
@@ -969,7 +971,7 @@ export class BurrowApp extends LitElement {
       @dblclick=${on.open}
       @contextmenu=${on.menu}
     >
-      <span>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
+      <span title=${item.name}>${icon(item)} ${item.name}${item.link ? " ↗" : ""} ${this.marks(item)}</span>
       <span>${item.kind === "folder" ? "--" : formatSize(item.size)}</span>
       <span>${kindLabel(item)}</span>
       <span>${shortDate(item.modified)}</span>
@@ -1018,11 +1020,71 @@ export class BurrowApp extends LitElement {
     </div>`;
   }
 
+  private setColumn(key: SortKey, width: number | undefined): void {
+    const session = this.session;
+    if (!session) return;
+    // The name stops stretching, so the dragged line follows the pointer.
+    const first = this.renderRoot.querySelector<HTMLElement>(".head .cell");
+    const columns = {
+      ...(first && { name: clampColumn("name", first.offsetWidth) }),
+      ...session.columns,
+      [key]: width && clampColumn(key, width),
+    };
+    this.keep({ ...session, columns });
+  }
+
+  /** Fits a column to the longest text in it, shown or scrolled away. */
+  private fitColumn(key: SortKey, items: Item[], cell: HTMLElement): void {
+    const pen = document.createElement("canvas").getContext("2d");
+    if (!pen) return;
+    pen.font = getComputedStyle(cell).font;
+    const text: Record<SortKey, (item: Item) => string> = {
+      name: (item) => `${item.name}${item.link ? " ↗" : ""}`,
+      size: (item) => (item.kind === "folder" ? "--" : formatSize(item.size)),
+      kind: (item) => kindLabel(item),
+      modified: (item) => shortDate(item.modified),
+    };
+    // The name has its icon and its tag dots beside it.
+    const extra = key === "name" ? 40 : 8;
+    const width = fitted(key, items.map(text[key]), (t) => pen.measureText(t).width, extra);
+    this.setColumn(key, width);
+  }
+
+  private columnHandle(key: SortKey, name: string, items: Item[]) {
+    const cellOf = (e: Event) => (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+    return html`<span
+      class="grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the ${name} column"
+      tabindex="0"
+      @click=${(e: Event) => e.stopPropagation()}
+      @dblclick=${(e: Event) => this.fitColumn(key, items, cellOf(e))}
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.setColumn(key, cellOf(e).offsetWidth + (e.key === "ArrowRight" ? 20 : -20));
+      }}
+      @pointerdown=${(down: PointerEvent) => {
+        down.preventDefault();
+        const grip = down.currentTarget as HTMLElement;
+        const width = cellOf(down).offsetWidth;
+        grip.setPointerCapture(down.pointerId);
+        const move = (e: PointerEvent) => this.setColumn(key, width + e.clientX - down.clientX);
+        const stop = () => grip.removeEventListener("pointermove", move);
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("lostpointercapture", stop, { once: true });
+      }}
+    ></span>`;
+  }
+
   protected listView(items: Item[]) {
     const sort = this.session?.sort;
-    return html`<div class="row head">
+    const template = columnsTemplate(this.session?.columns ?? {});
+    return html`<div class="row head" style=${styleMap({ "--columns": template })}>
         ${COLUMNS.map(
-          ([key, name]) => html`<button
+          ([key, name]) => html`<span class="cell"><button
             @click=${() => {
               if (!this.session) return;
               const down = sort?.key === key && !sort.down;
@@ -1030,13 +1092,14 @@ export class BurrowApp extends LitElement {
             }}
           >
             ${name} ${sort?.key === key ? (sort.down ? "▾" : "▴") : ""}
-          </button>`,
+          </button>${this.columnHandle(key, name, items)}</span>`,
         )}
       </div>
       <lit-virtualizer
         scroller
         role="listbox"
         aria-multiselectable="true"
+        style=${styleMap({ "--columns": template })}
         .items=${items}
         .renderItem=${(item: Item) => this.row(item)}
       ></lit-virtualizer>`;

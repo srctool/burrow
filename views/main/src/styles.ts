@@ -133,7 +133,10 @@ export const styles = css`
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(0, 90px) minmax(0, 140px) minmax(0, 180px);
+    grid-template-columns: var(
+      --columns,
+      minmax(140px, 1fr) minmax(0, 90px) minmax(0, 140px) minmax(0, 180px)
+    );
     gap: 8px;
     width: 100%;
     box-sizing: border-box;
@@ -158,6 +161,37 @@ export const styles = css`
   nav .symbol svg {
     width: 17px;
     height: 17px;
+  }
+  .row.head > .cell {
+    /* Its drag line sits outside it. */
+    overflow: visible;
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+  .head .cell button {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* On the line between two headers, above the header that follows. */
+  .grip {
+    position: absolute;
+    z-index: 1;
+    top: -3px;
+    bottom: -3px;
+    right: -8px;
+    width: 9px;
+    touch-action: none;
+    cursor: col-resize;
+    background: linear-gradient(
+      to right,
+      transparent 4px,
+      var(--camo-color-outline-variant, GrayText) 4px,
+      var(--camo-color-outline-variant, GrayText) 5px,
+      transparent 5px
+    );
   }
   .head button {
     border: 0;
