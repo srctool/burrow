@@ -107,6 +107,18 @@ export const styles = css`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  nav .disk {
+    display: flex;
+    align-items: center;
+  }
+  nav .disk button {
+    min-width: 0;
+  }
+  nav .disk .eject {
+    width: auto;
+    flex: none;
+    opacity: 0.6;
+  }
   .content {
     flex: 1;
     min-width: 0;

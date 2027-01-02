@@ -20,6 +20,8 @@
     "src/active.test.ts",
     "src/sections.ts",
     "src/sections.test.ts",
-    "src/tabs-model.test.ts"
+    "src/tabs-model.test.ts",
+    "src/disks.ts",
+    "src/disks.test.ts"
   ]
 }

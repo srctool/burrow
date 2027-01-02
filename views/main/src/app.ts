@@ -3,7 +3,8 @@
 
 /** Burrow's one view: tabs, path bar, places, the four layouts, the preview panel, Quick Look. */
 import "@lit-labs/virtualizer";
-import { Home, isGeneral, openPlace } from "./folders.js";
+import { followDisks, isBundle, lookAgain, openImage, tabsOffDisk } from "./disks.js";
+import { Home, isGeneral, openPlace, projectOf } from "./folders.js";
 import "./preview.js";
 import "./tabs.js";
 import { applyTheme } from "./theme.js";
@@ -130,6 +131,13 @@ export class BurrowApp extends LitElement {
   #typedAt = 0;
   /** Looks for disks that came or went. */
   #looking: ReturnType<typeof setInterval> | undefined;
+  /** Whether the computer tells of disks. */
+  #watched = false;
+  #following = false;
+  /** When the places were last asked for. */
+  #looked = 0;
+  /** Counts disk images opened, so a newer one ends the wait for an older. */
+  #opening = 0;
   /** A favourite being dragged, and whether it has moved far enough to be a drag. */
   #drag: { file: string; y: number; moved: boolean } | undefined;
   #observed: Element | undefined;
@@ -158,7 +166,8 @@ export class BurrowApp extends LitElement {
     super.connectedCallback();
     window.addEventListener("keydown", this.#keys);
     this.#looking = setInterval(() => {
-      if (this.general) void this.loadPlaces();
+      if (!this.general) return;
+      if (lookAgain(this.#watched, Date.now() - this.#looked)) void this.loadPlaces();
     }, 5000);
     this.host.onTheme((tokens) => applyTheme(tokens, document.documentElement));
     void this.start();
@@ -176,6 +185,7 @@ export class BurrowApp extends LitElement {
     try {
       await this.host.client.ready;
       this.general = await isGeneral((method, params) => this.host.request(method, params));
+      if (this.general) this.followDisks();
       let roots = await this.loadRoots();
       await this.host.active.opening(async () => {
         if (await this.#home.first(this.general, roots.length)) roots = await this.loadRoots();
@@ -196,6 +206,18 @@ export class BurrowApp extends LitElement {
     }
   }
 
+  /** Shows a disk as it comes or goes. */
+  private followDisks(): void {
+    if (this.#following) return;
+    this.#following = true;
+    void followDisks((method, params) => this.host.call(method, params), {
+      alive: () => this.isConnected,
+      watched: (yes) => (this.#watched = yes),
+      changed: () => void this.loadPlaces(),
+      pause: () => new Promise((done) => setTimeout(done, 5000)),
+    });
+  }
+
   /** The opened folders, and in a general field the places around them. */
   private async loadRoots(): Promise<Root[]> {
     let { roots } = await this.host.call<{ roots: Root[] }>("burrow.roots");
@@ -211,6 +233,7 @@ export class BurrowApp extends LitElement {
   }
 
   protected async loadPlaces(method = "burrow.places", params?: unknown): Promise<void> {
+    this.#looked = Date.now();
     try {
       const got = await this.host.call<Places>(method, params);
       // Unchanged places are left alone, so a drag or a menu isn't redrawn under the pointer.
@@ -519,9 +542,63 @@ export class BurrowApp extends LitElement {
       this.host
         .request("openers.open", { uri: item.uri })
         .catch((error) => (this.failed = message(error)));
+    } else if (isBundle(item.name)) {
+      void this.openDisk(item);
     } else {
       this.navigate(item.uri);
     }
+  }
+
+  /** A sparse bundle is opened as the disk it holds, as Finder does. */
+  private async openDisk(item: Item): Promise<void> {
+    const opening = ++this.#opening;
+    const from = this.tab?.uri;
+    const still = () => this.isConnected && opening === this.#opening && this.tab?.uri === from;
+    try {
+      const got = await openImage((method, params) => this.host.call(method, params), {
+        uri: item.uri,
+        still,
+        pause: () => new Promise((done) => setTimeout(done, 1000)),
+      });
+      if (!still()) return;
+      if (!got.image) return this.navigate(item.uri);
+      if (!got.file) return;
+      const name = decodeURIComponent(got.file.split("/").filter(Boolean).at(-1) ?? item.name);
+      if (!this.general) {
+        this.failed = `${name} is open as a disk. A project field shows only its own folders.`;
+        return;
+      }
+      await this.loadPlaces();
+      await this.visit({ name, file: got.file });
+    } catch (error) {
+      this.failed = `${item.name}: ${message(error)}`;
+    }
+  }
+
+  /** Lets go of a disk, then has the computer eject it. */
+  protected async ejectDisk(place: Place): Promise<void> {
+    this.#opening += 1;
+    this.failed = "";
+    try {
+      const disk = place.uri;
+      if (disk && this.session) {
+        const elsewhere = () => (this.roots ?? []).find((root) => !root.uri.startsWith(disk));
+        if (!elsewhere()) {
+          await this.#home.again();
+          await this.loadRoots();
+        }
+        const to = elsewhere()?.uri;
+        if (to) this.keep(tabsOffDisk(this.session, disk, to));
+        // Croft lets go of the folder Burrow opened on the disk; a folder that holds more stays.
+        if (this.general && this.roots?.some((root) => root.uri === disk)) {
+          await this.host.request("projects.close", { projectId: projectOf(disk) }).catch(() => {});
+        }
+      }
+      await this.host.call("burrow.eject", { file: place.file });
+    } catch (error) {
+      this.failed = `${place.name}: ${message(error)}`;
+    }
+    await this.loadRoots();
   }
 
   private up(): void {
@@ -774,8 +851,23 @@ export class BurrowApp extends LitElement {
         ? html`<h2>${title}</h2>
             ${list.map((place) => this.placeButton(place, glyph, current, mine && !!place.file))}`
         : nothing;
+    const disk = (place: Place) =>
+      place.eject
+        ? html`<div class="disk">
+            ${this.placeButton(place, "disk", current, false)}
+            <button
+              class="eject"
+              title="Eject ${place.name}"
+              aria-label="Eject ${place.name}"
+              @click=${() => void this.ejectDisk(place)}
+            >
+              ${symbol("eject")}
+            </button>
+          </div>`
+        : this.placeButton(place, "disk", current, false);
     return html`${section("Favourites", "folder", [...places.favourites, ...others], true)}
-    ${section("Cloud", "cloud", places.cloud)} ${section("Disks", "disk", places.disks)}`;
+    ${section("Cloud", "cloud", places.cloud)}
+    ${places.disks.length ? html`<h2>Disks</h2>${places.disks.map(disk)}` : nothing}`;
   }
 
   private placeButton(place: Place, glyph: Glyph, current: string | undefined, mine: boolean) {
@@ -791,7 +883,7 @@ export class BurrowApp extends LitElement {
       }}
       @contextmenu=${(e: MouseEvent) => {
         e.preventDefault();
-        if (mine) this.placeMenu(place, e.clientX, e.clientY);
+        if (mine || place.eject) this.placeMenu(place, e.clientX, e.clientY);
       }}
       @pointerdown=${(e: PointerEvent) => {
         // A drag that ended elsewhere must not swallow this click.
